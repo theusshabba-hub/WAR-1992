@@ -6,7 +6,7 @@
    ===================================================================== */
 
 /* ---------- Configuração do jogo ---------- */
-const APP_VERSION = '16 (negócios: vendas, parcelas, licitações)';
+const APP_VERSION = '17 (arsenal com reserva e estoque)';
 const MAX_TURNS = 25;
 const N_INTERNAS = 10;
 const N_EXTERNAS = 5;
@@ -1338,7 +1338,7 @@ function adminFormulas() {
     box('Duração da produção (turnos)', h('p', { class: 'muted' }, 'Vale para pedidos NOVOS (os já julgados não mudam). Os do Arsenal Especial são sugestões minhas — ajuste como quiser.'),
       ...PROD_CATS.map(([c, l, U]) => h('div', {}, h('h4', { class: 'part-title' }, l), h('div', { class: 'fgrid' }, U.map(([k, lb]) => field('d_' + k, lb, 'turnos')))))),
     box('Veículos — custo por unidade', grid(U_VC)),
-    box('Arsenal Especial — custo por unidade', h('p', { class: 'muted' }, 'O arsenal só tem ativos (sem reserva nem estoque).'), grid(U_AS)));
+    box('Arsenal Especial — custo por unidade', h('p', { class: 'muted' }, 'O arsenal agora também tem reserva e estoque: a manutenção usa a mesma regra dos outros equipamentos (ativos + reserva × % + estoque × %, percentuais acima).'), grid(U_AS)));
 }
 
 /* ---------- ADM: Turnos enviados e julgamento ---------- */
@@ -1935,13 +1935,12 @@ const tri = U => U.flatMap(([k, l]) => [[k, `${l} (ativos)`, 'n'], [k + '_r', `$
 const F_MR = [['mr_cap', 'Capacidade de produção', 'n'], ['mr_disc', 'Disciplina', 'n'], ...tri(U_MR), ['mr_manut', 'Manutenção', 'usd'], ['dz_mr', 'Manutenção dos projetos próprios (automático)', 'usd']];
 const F_AE = [['ae_cap', 'Capacidade de produção', 'n'], ['ae_disc', 'Disciplina', 'n'], ...tri(U_AE), ['dz_ae', 'Manutenção dos projetos próprios (automático)', 'usd']];
 const F_VC = [...tri(U_VC), ['vc_cap', 'Capacidade de produção', 'n'], ['dz_vc', 'Manutenção dos projetos próprios (automático)', 'usd']];
-const F_AS = [['as_irbm', 'IRBM', 'n'], ['as_icbm', 'ICBM', 'n'], ['as_termo', 'Termobárica', 'n'], ['as_quim', 'Arma química', 'n'],
-  ['as_n1', 'Nuke (até 1 Mt)', 'n'], ['as_n10', 'Nuke (até 10 Mt)', 'n'], ['as_n50', 'Nuke (até 50 Mt)', 'n'],
-  ['as_h', 'Bomba de hidrogênio', 'n'], ['as_pem', 'PEM', 'n'], ['as_esp', 'Estação espacial armada', 'n'],
-  ['as_cap', 'Capacidade de produção', 'n']];
+const U_AS = [['as_irbm', 'IRBM'], ['as_icbm', 'ICBM'], ['as_termo', 'Termobárica'], ['as_quim', 'Arma química'],
+  ['as_n1', 'Nuke (até 1 Mt)'], ['as_n10', 'Nuke (até 10 Mt)'], ['as_n50', 'Nuke (até 50 Mt)'],
+  ['as_h', 'Bomba de hidrogênio'], ['as_pem', 'PEM'], ['as_esp', 'Estação espacial armada']];
+const F_AS = [...tri(U_AS), ['as_cap', 'Capacidade de produção', 'n']];
 
 /* Regras de manutenção por estado: custo = coef × (ativos + reserva × 25% + estoque × 10%) */
-const U_AS = F_AS.filter(f => f[0] !== 'as_cap').map(([k, l]) => [k, l]);
 /* Valores PADRÃO (os da planilha). Na tela do ADM, aba "Fórmulas", dá para mudar todos sem mexer em código. */
 const VC_COST = { vc_mbt: 1250000, vc_tl: 600000, vc_ifv: 500000, vc_apc: 225000, vc_spg: 1000000, vc_mlrs: 750000,
   vc_art: 125000, vc_aa: 400000, vc_up: 60000, vc_ul: 12500, vc_tr: 90000, vc_sam: 750000 };
@@ -2005,7 +2004,7 @@ const CALC_DEFS = {
   ae_manut: { label: 'Manutenção da Aeronáutica', kind: 'usd', formula: 'soma de (ativos + reserva×25% + estoque×10%) × custo de cada tipo (fórmula da planilha)' },
   mr_custo: { label: 'Manutenção calculada da Marinha', kind: 'usd', formula: 'soma de (ativos + reserva e estoque proporcionais) × custo de cada tipo (aba Fórmulas; começa em zero) — é somada à "Manutenção" digitada' },
   vc_manut: { label: 'Manutenção dos Veículos', kind: 'usd', formula: 'soma de (ativos + reserva×25% + estoque×10%) × custo de cada tipo' },
-  as_manut: { label: 'Manutenção do Arsenal Especial', kind: 'usd', formula: 'soma das armas × custo de cada tipo (sem reserva/estoque)' },
+  as_manut: { label: 'Manutenção do Arsenal Especial', kind: 'usd', formula: 'soma de (ativos + reserva×25% + estoque×10%) × custo de cada tipo' },
   orc: { label: 'Orçamento', kind: 'usd', formula: 'PIB × % do orçamento × Urbanização − manutenções (Exército, Marinha, Aeronáutica, Veículos, Arsenal) − Salário do Exército' }
 };
 
@@ -2015,7 +2014,7 @@ const DETAIL_SECTIONS = [
   { id: 'mr', title: 'Marinha', inputs: F_MR, units: U_MR, calcs: ['mr_custo'] },
   { id: 'ae', title: 'Aeronáutica', inputs: F_AE, units: U_AE, calcs: ['ae_manut'] },
   { id: 'vc', title: 'Veículos', inputs: F_VC, units: U_VC, calcs: ['vc_manut'] },
-  { id: 'as', title: 'Arsenal Especial', inputs: F_AS, calcs: ['as_manut'] }
+  { id: 'as', title: 'Arsenal Especial', inputs: F_AS, units: U_AS, calcs: ['as_manut'] }
 ];
 const ALL_FIELDS = [...F_MAIN.map(k => [k, ...MAIN_META[k]]), ...DETAIL_SECTIONS.flatMap(s => s.inputs)];
 const FIELD_LABEL = Object.fromEntries(ALL_FIELDS.map(([k, l]) => [k, l]));
@@ -2035,7 +2034,7 @@ function calcCountry(v) {
   c.mr_custo = costOf(v, U_MR) + n('dz_mr');                                                // Marinha (custos por tipo; padrão 0)
   c.ae_manut = costOf(v, U_AE) + n('dz_ae') + n('ae_cap') * FORM.ae_cap_c + n('ae_disc') * FORM.ae_disc_c;   // Aeronáutica!R
   c.vc_manut = costOf(v, U_VC) + n('dz_vc');                                                // Veículos!N
-  c.as_manut = U_AS.reduce((t, [k]) => t + (Number(FORM['c_' + k]) || 0) * n(k), 0);   // Arsenal!L (só ativos)
+  c.as_manut = costOf(v, U_AS);   // Arsenal: ativos + reserva×% + estoque×% (igual aos outros equipamentos)
   /* Geral!L (Orçamento). Igual à planilha, o salário do Exército é subtraído duas vezes
      (uma dentro da manutenção do Exército e outra no final). Na aba Fórmulas dá para desligar isso. */
   c.orc = n('pib') * FORM.orc_pct / 100 * (n('urb') / 100)
@@ -2142,7 +2141,7 @@ function countryBox(me) {
   const pending = {};              // alterações ainda não enviadas ao ADM: chave -> {a, r, e, t(total)}
   let pubDoc = null, reqDoc = null;
 
-  const UNIT_LABEL = Object.fromEntries([...U_MR, ...U_AE, ...U_VC].map(([k, l]) => [k, l]));
+  const UNIT_LABEL = Object.fromEntries([...U_MR, ...U_AE, ...U_VC, ...U_AS].map(([k, l]) => [k, l]));
   const triple = (v, k) => [Number(v[k]) || 0, Number(v[k + '_r']) || 0, Number(v[k + '_e']) || 0];
 
   async function sendToAdmin(vPub) {
@@ -2236,7 +2235,7 @@ function countryBox(me) {
       sec('Marinha', F_MR, ['mr_custo'], false, U_MR),
       sec('Aeronáutica', F_AE, ['ae_manut'], false, U_AE),
       sec('Veículos', F_VC, ['vc_manut'], false, U_VC),
-      sec('Arsenal Especial', F_AS, ['as_manut'], false));
+      sec('Arsenal Especial', F_AS, ['as_manut'], false, U_AS));
   }
   cleanupCountry();
   const u1 = S.db.onDoc('cdata_pub', code, d => { pubDoc = d; render(); });
@@ -3161,7 +3160,7 @@ async function applyUnitDeltas(code, deltas) {
     touched = true;
     if (f.cat === 'inf' && f.key) gen[f.key] = (gen[f.key] || 0) + d;      // esquadra entregue: soma nos soldados
   }
-  const add = (v, k, d) => { if (k.startsWith('as_')) v[k] = Math.max(0, (Number(v[k]) || 0) + d); else setTotal(v, k, unitTotal(v, k) + d); };
+  const add = (v, k, d) => setTotal(v, k, unitTotal(v, k) + d);
   if (Object.keys(gen).length) await patchCountryV(code, v => Object.entries(gen).forEach(([k, d]) => add(v, k, d)));
   if (touched) await recalcDesignMaint(code);
 }
@@ -3454,7 +3453,7 @@ function adminFleet() {
    Parcela n vale  preço/N × (1 + juros% × (n−1))  e vence no turno da confirmação + (n−1).
    Pagamento confirmado move o orçamento daquele turno (campos automáticos neg_ent / neg_sai) e zera na virada do turno.
    ===================================================================== */
-const stockOf = (v, k) => k.startsWith('as_') ? (Number(v[k]) || 0) : unitTotal(v, k);
+const stockOf = (v, k) => unitTotal(v, k);
 async function loadSellerCtx(code) {
   const [pub, sales] = await Promise.all([S.db.getDoc('cdata_pub', code), S.db.query('sales', 'sellerId', code)]);
   const pend = {};
