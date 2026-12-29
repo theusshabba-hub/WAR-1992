@@ -6,13 +6,15 @@
    ===================================================================== */
 
 /* ---------- Configuração do jogo ---------- */
-const APP_VERSION = '17 (arsenal com reserva e estoque)';
+const APP_VERSION = '18 (segurança: login com Firebase Authentication e regras do banco)';
 const MAX_TURNS = 25;
 const N_INTERNAS = 10;
 const N_EXTERNAS = 5;
 const MAX_CHARS = 2000;
 const ADMIN_USERS = ['mosca', 'vini', 'lucas', 'mathlos', 'toko'];
-const ADMIN_PASS = '1234';
+/* Segurança: no Firebase, as senhas ficam com o Firebase Authentication (nunca no código).
+   Cada usuário vira um e-mail interno: nome@adm... (ADM) ou nome@jogador... (player). */
+const ADM_DOMAIN = '@adm.assembleia.app', PLAYER_DOMAIN = '@jogador.assembleia.app';
 
 /* ---------- Países em 1º de janeiro de 1992 (código da bandeira|nome) ----------
    Para adicionar/remover um país basta editar esta lista.
@@ -306,8 +308,16 @@ async function hashPass(pass, salt) {
 function makeFirebaseAdapter(cfg) {
   firebase.initializeApp(cfg);
   const fs = firebase.firestore();
+  const auth = firebase.auth();
+  const authReady = new Promise(r => { const un = auth.onAuthStateChanged(u => { un(); r(u); }); });
   return {
-    mode: 'firebase',
+    mode: 'firebase', auth, authReady,
+    /* Cria uma conta de login sem desconectar quem está logado (usa um app secundário do Firebase) */
+    async createAuthUser(email, pass) {
+      let app; try { app = firebase.app('sec'); } catch { app = firebase.initializeApp(cfg, 'sec'); }
+      const cred = await app.auth().createUserWithEmailAndPassword(email, pass);
+      const uid = cred.user.uid; await app.auth().signOut(); return uid;
+    },
     async getDoc(c, id) { const s = await fs.collection(c).doc(id).get(); return s.exists ? s.data() : null; },
     async setDoc(c, id, d) { await fs.collection(c).doc(id).set(d, { merge: true }); },
     async deleteDoc(c, id) { await fs.collection(c).doc(id).delete(); },
@@ -390,6 +400,7 @@ function cleanupLive() { if (S.liveUnsub) { S.liveUnsub(); S.liveUnsub = null; }
 /* (cleanupCountry fica no bloco "Dados dos países") */
 function persistSession() { localStorage.setItem('ag_session', JSON.stringify(S.session)); }
 function logout() {
+  if (S.mode === 'firebase' && S.auth) S.auth.signOut().catch(() => {});
   S.session = null; localStorage.removeItem('ag_session'); go('home');
 }
 function go(view) { S.view = view; render(); }
@@ -431,7 +442,15 @@ async function boot() {
   });
   await Promise.race([Promise.all([ready, readyC]), new Promise(r => setTimeout(r, 8000))]);
 
-  try { S.session = JSON.parse(localStorage.getItem('ag_session')); } catch { S.session = null; }
+  if (S.mode === 'firebase') {
+    S.auth = S.db.auth;
+    await Promise.race([S.db.authReady, new Promise(r => setTimeout(r, 8000))]);
+    await resolveSession().catch(() => { S.session = null; });
+    try { S.setupDone = !!(await S.db.getDoc('meta', 'setupdone')); } catch { S.setupDone = true; }
+    S.auth.onAuthStateChanged(u => { if (!u && S.session) { S.session = null; localStorage.removeItem('ag_session'); go('home'); } });
+  } else {
+    try { S.session = JSON.parse(localStorage.getItem('ag_session')); } catch { S.session = null; }
+  }
   if (S.session && S.session.role === 'admin') S.view = 'admin';
   else if (S.session && S.session.role === 'player') { S.view = 'game'; S.viewTurn = S.currentTurn; }
   render();
@@ -459,7 +478,7 @@ function render() {
   cleanupLive();
   cleanupCountry();
   S.refreshGrid = S.refreshTurnBar = S.refreshAdminPlayers = S.refreshAdminTurn = S.refreshAdminCountries = S.refreshFormulas = null;
-  const views = { home: viewHome, login: viewLogin, register: viewRegister, game: viewGame, admin: viewAdmin };
+  const views = { home: viewHome, login: viewLogin, register: viewRegister, game: viewGame, admin: viewAdmin, setup: viewSetup };
   const app = document.getElementById('app');
   app.replaceChildren(
     header(),
@@ -478,11 +497,13 @@ function header() {
   if (S.session && S.session.role === 'admin') {
     chip.append(h('span', { class: 'who' }, `ADM · ${cap(S.session.name)}`),
       h('button', { class: 'ghost', onclick: () => go('admin') }, 'Painel'),
+      S.mode === 'firebase' ? h('button', { class: 'ghost', onclick: passwordModal }, 'Senha') : null,
       h('button', { class: 'ghost', onclick: logout }, 'Sair'));
   } else if (S.session && S.session.role === 'player') {
     const me = myPlayer();
     chip.append(h('span', { class: 'who' }, me ? [flagImg(me.countryId, true), `${me.countryName} · ${me.playerName}`] : 'Jogador'),
       h('button', { class: 'ghost', onclick: () => { S.viewTurn = S.currentTurn; go('game'); } }, 'Jogo'),
+      S.mode === 'firebase' ? h('button', { class: 'ghost', onclick: passwordModal }, 'Senha') : null,
       h('button', { class: 'ghost', onclick: logout }, 'Sair'));
   } else {
     chip.append(h('button', { class: 'ghost', onclick: () => go('login') }, 'Entrar'));
@@ -583,18 +604,44 @@ function viewLogin() {
     }
   },
     h('h2', {}, 'Entrar'),
-    h('label', {}, 'E-mail, nome do jogador ou usuário ADM', id),
+    h('label', {}, S.mode === 'firebase' ? 'Nome do jogador ou usuário ADM' : 'E-mail, nome do jogador ou usuário ADM', id),
     h('label', {}, 'Senha', pw),
     err, btn,
+    S.mode === 'firebase' && !S.setupDone ? h('p', { class: 'muted' }, h('a', { href: '#', onclick: e => { e.preventDefault(); go('setup'); } }, 'Primeira instalação: criar o grande ADM')) : null,
     h('p', { class: 'muted' }, 'Ainda não tem país? ', h('a', { href: '#', onclick: e => { e.preventDefault(); go('home'); } }, 'Escolha um na lista.')));
   return form;
 }
 
+const slugName = x => norm(String(x)).replace(/[^a-z0-9]/g, '');
+/* Lê quem está logado no Firebase e descobre se é ADM ativo ou player */
+async function resolveSession() {
+  const u = S.auth && S.auth.currentUser;
+  if (!u) { S.session = null; return; }
+  const ad = await S.db.getDoc('admins', u.uid);
+  if (ad && ad.active) { S.session = { role: 'admin', name: ad.name, uid: u.uid, super: !!ad.super }; return; }
+  const us = await S.db.getDoc('users', u.uid);
+  if (us && us.countryId) { S.session = { role: 'player', countryId: us.countryId, uid: u.uid }; return; }
+  S.session = null; await S.auth.signOut();
+}
 async function doLogin(ident, pass) {
-  if (!ident) throw new Error('Informe seu e-mail ou usuário.');
+  if (!ident) throw new Error('Informe seu usuário.');
+  if (S.mode === 'firebase') {
+    const slug = slugName(ident);
+    if (!slug) throw new Error('Informe seu nome de jogador ou usuário ADM.');
+    let ok = false;
+    for (const dom of [ADM_DOMAIN, PLAYER_DOMAIN]) {
+      try { await S.auth.signInWithEmailAndPassword(slug + dom, pass); ok = true; break; }
+      catch (e) { if (e.code === 'auth/too-many-requests') throw new Error('Muitas tentativas erradas. Espere alguns minutos e tente de novo.'); }
+    }
+    if (!ok) throw new Error('Usuário ou senha incorretos.');
+    await resolveSession();
+    if (!S.session) throw new Error('Esta conta não está liberada. Fale com o ADM.');
+    persistSession();
+    if (S.session.role === 'admin') go('admin'); else { S.viewTurn = S.currentTurn; go('game'); }
+    return;
+  }
   const low = ident.toLowerCase();
-  if (ADMIN_USERS.includes(low)) {
-    if (pass !== ADMIN_PASS) throw new Error('Senha incorreta.');
+  if (ADMIN_USERS.includes(low)) {            // modo local de teste: sem senha real (nada é compartilhado)
     S.session = { role: 'admin', name: low }; persistSession(); go('admin'); return;
   }
   const found = (await S.db.query('players', 'emailLower', low))[0]
@@ -613,8 +660,8 @@ function viewRegister() {
   const err = h('p', { class: 'error', role: 'alert' });
   const name = h('input', { type: 'text', required: true, maxlength: 40, autocomplete: 'nickname' });
   const email = h('input', { type: 'email', required: true, autocomplete: 'email' });
-  const pw = h('input', { type: 'password', required: true, minlength: 4, autocomplete: 'new-password' });
-  const pw2 = h('input', { type: 'password', required: true, minlength: 4, autocomplete: 'new-password' });
+  const pw = h('input', { type: 'password', required: true, minlength: S.mode === 'firebase' ? 6 : 4, autocomplete: 'new-password' });
+  const pw2 = h('input', { type: 'password', required: true, minlength: S.mode === 'firebase' ? 6 : 4, autocomplete: 'new-password' });
   const btn = h('button', { type: 'submit' }, 'Criar conta e assumir o país');
 
   const form = h('form', {
@@ -626,9 +673,29 @@ function viewRegister() {
         const nameL = nm.toLowerCase(), emailL = em.toLowerCase();
         if (nm.length < 2) throw new Error('Informe o nome do jogador.');
         if (!/^\S+@\S+\.\S+$/.test(em)) throw new Error('E-mail inválido.');
-        if (pw.value.length < 4) throw new Error('A senha precisa ter ao menos 4 caracteres.');
+        if (pw.value.length < (S.mode === 'firebase' ? 6 : 4)) throw new Error(`A senha precisa ter ao menos ${S.mode === 'firebase' ? 6 : 4} caracteres.`);
         if (pw.value !== pw2.value) throw new Error('As senhas não conferem.');
         if (ADMIN_USERS.includes(nameL)) throw new Error('Este nome é reservado.');
+        if (S.mode === 'firebase') {
+          const slug = slugName(nm); if (slug.length < 2) throw new Error('Use letras ou números no nome do jogador.');
+          if ((await S.db.query('players', 'nameLower', nameL)).length) throw new Error('Este nome de jogador já está em uso.');
+          const mail = slug + PLAYER_DOMAIN; let uid;
+          try { uid = (await S.auth.createUserWithEmailAndPassword(mail, pw.value)).user.uid; }
+          catch (e) {
+            if (e.code === 'auth/email-already-in-use') {
+              try { uid = (await S.auth.signInWithEmailAndPassword(mail, pw.value)).user.uid; } catch { throw new Error('Este nome de jogador já está em uso.'); }
+            } else if (e.code === 'auth/weak-password') throw new Error('A senha precisa ter ao menos 6 caracteres.');
+            else throw e;
+          }
+          const pdoc = { countryId: c.code, countryName: c.name, playerName: nm, nameLower: nameL, uid, createdAt: Date.now() };
+          let created = false; try { created = await S.db.createIfAbsent('players', c.code, pdoc); } catch { created = false; }
+          if (!created) { try { await S.auth.currentUser.delete(); } catch { /* ignore */ } throw new Error('Este país acabou de ser escolhido por outro jogador. Escolha outro.'); }
+          await S.db.setDoc('users', uid, { role: 'player', countryId: c.code, email: em, createdAt: Date.now() });
+          if (!S.players.some(p => p.countryId === c.code)) S.players.push({ id: c.code, ...pdoc });
+          S.session = { role: 'player', countryId: c.code, uid }; persistSession();
+          S.viewTurn = S.currentTurn; toast(`Bem-vindo(a)! Você assumiu ${c.name}.`); go('game');
+          return;
+        }
         const [byEmail, byName] = await Promise.all([
           S.db.query('players', 'emailLower', emailL), S.db.query('players', 'nameLower', nameL)]);
         if (byEmail.length) throw new Error('Este e-mail já está sendo usado por outro país.');
@@ -655,7 +722,7 @@ function viewRegister() {
     h('label', {}, 'Senha', pw),
     h('label', {}, 'Repita a senha', pw2),
     err, btn,
-    h('p', { class: 'muted' }, 'Depois de criada, somente este e-mail/nome poderá entrar com este país.'));
+    h('p', { class: 'muted' }, 'Depois de criada, você entra com o seu nome de jogador e a senha (mínimo 6 caracteres).'));
   return form;
 }
 
@@ -1238,17 +1305,18 @@ function renderGuerras(container) {
    A aba "Turnos enviados" faz o julgamento (dados, resultados e tabelas).   */
 function viewAdmin() {
   if (!S.session || S.session.role !== 'admin') return needLogin();
+  startDerivedSync();
   S.adminTab = S.adminTab || 'painel';
   const tabs = h('div', { class: 'tabs' });
   const content = h('div');
   function draw() {
     cleanupLive();
     S.refreshAdminPlayers = S.refreshAdminTurn = S.refreshAdminCountries = null;
-    tabs.replaceChildren(...[['painel', 'Painel'], ['julgar', 'Turnos enviados'], ['dados', 'Dados dos países'], ['criar', 'Criar país'], ['anexar', 'Anexar país'], ['bandeiras', 'Bandeiras'], ['producoes', 'Produções'], ['projetos', 'Projetos'], ['negocios', 'Negócios'], ['formulas', 'Fórmulas'], ['noticias', 'Notícias e Guerras'], ['contas', 'Contas']].map(([k, label]) => h('button', {
+    tabs.replaceChildren(...[['painel', 'Painel'], ['julgar', 'Turnos enviados'], ['dados', 'Dados dos países'], ['criar', 'Criar país'], ['anexar', 'Anexar país'], ['bandeiras', 'Bandeiras'], ['producoes', 'Produções'], ['projetos', 'Projetos'], ['negocios', 'Negócios'], ['formulas', 'Fórmulas'], ['noticias', 'Notícias e Guerras'], ['contas', 'Contas'], ...(S.session.super && S.mode === 'firebase' ? [['equipe', 'Contas ADM']] : [])].map(([k, label]) => h('button', {
       type: 'button', class: S.adminTab === k ? 'active' : '',
       onclick: () => { S.adminTab = k; draw(); }
     }, label)));
-    const pages = { julgar: adminJudge, dados: adminCountries, criar: adminCreate, anexar: adminAnnex, bandeiras: adminFlags, producoes: adminProductions, projetos: adminFleet, negocios: adminNegocios, formulas: adminFormulas, noticias: adminNews, contas: adminAccounts };
+    const pages = { julgar: adminJudge, dados: adminCountries, criar: adminCreate, anexar: adminAnnex, bandeiras: adminFlags, producoes: adminProductions, projetos: adminFleet, negocios: adminNegocios, equipe: adminTeam, formulas: adminFormulas, noticias: adminNews, contas: adminAccounts };
     content.replaceChildren(pages[S.adminTab] ? pages[S.adminTab]() : adminPanel());
     if (S.adminTab === 'dados') S.refreshAdminCountries = draw;   // a tabela é refeita quando a lista de países muda
   }
@@ -1840,6 +1908,8 @@ function adminAccounts() {
   const tbody = h('tbody');
   const info = h('p', { class: 'stats' });
   const search = h('input', { type: 'search', class: 'search', placeholder: 'Buscar país, jogador ou e-mail…', 'aria-label': 'Buscar conta', oninput: () => draw() });
+  const emails = {};
+  if (S.mode === 'firebase') S.liveUnsub = S.db.onCol('users', l => { l.forEach(u => { emails[u.countryId] = u.email; }); draw(); });
 
   async function delAccount(p) {
     if (!confirm(`Excluir a conta de ${p.playerName} (${p.countryName})?\n\nO país volta a ficar disponível para outro jogador escolher. Se ele estiver conectado, será desconectado.`)) return;
@@ -1854,6 +1924,7 @@ function adminAccounts() {
         await removeOrders(o => o.countryId === p.countryId);
       }
       await S.db.deleteDoc('players', p.countryId);
+      if (p.uid) await S.db.deleteDoc('users', p.uid);
       toast(`Conta de ${p.playerName} excluída. ${p.countryName} está disponível novamente.`);
     } catch (e) { toast('Falha ao excluir a conta.'); }
   }
@@ -1862,12 +1933,12 @@ function adminAccounts() {
     const q = norm(search.value.trim());
     const list = S.players.slice()
       .sort((a, b) => collator.compare(a.countryName, b.countryName))
-      .filter(p => !q || norm(`${p.countryName} ${p.playerName} ${p.email}`).includes(q));
+      .filter(p => !q || norm(`${p.countryName} ${p.playerName} ${emails[p.countryId] || p.email || ''}`).includes(q));
     info.textContent = `${S.players.length} de ${COUNTRIES.length} países com jogador.`;
     tbody.replaceChildren(list.length ? list.map(p => h('tr', {},
       h('td', {}, h('span', { class: 'row' }, flagImg(p.countryId, true), p.countryName)),
       h('td', {}, p.playerName),
-      h('td', {}, p.email),
+      h('td', {}, emails[p.countryId] || p.email || '—'),
       h('td', {}, h('button', { type: 'button', class: 'danger', onclick: () => delAccount(p) }, 'Excluir conta'))))
       : h('tr', {}, h('td', { colspan: 4, class: 'muted' }, 'Nenhuma conta encontrada.')));
   }
@@ -3144,7 +3215,9 @@ async function patchCountryV(code, fn) {
   const [dr, pu] = await Promise.all([S.db.getDoc('cdata_draft', code), S.db.getDoc('cdata_pub', code)]);
   const base = pu && pu.v ? { ...zerosV(), ...pu.v } : (dr && dr.v ? { ...zerosV(), ...dr.v } : (seedV(code) || zerosV()));
   const bd = dr && dr.v ? { ...zerosV(), ...dr.v } : { ...base };
+  const b0 = JSON.stringify(base), d0 = JSON.stringify(bd);
   fn(base); fn(bd);
+  if (JSON.stringify(base) === b0 && JSON.stringify(bd) === d0 && dr && dr.v) return;   // nada mudou: não grava
   const by = (S.session && S.session.name) || 'sistema';
   await S.db.setDoc('cdata_draft', code, { code, v: bd, updatedAt: Date.now(), updatedBy: by });
   if (pu && pu.v) await S.db.setDoc('cdata_pub', code, { code, v: base, calc: calcCountry(base), publishedAt: pu.publishedAt || Date.now(), publishedBy: pu.publishedBy || by });
@@ -3517,7 +3590,7 @@ function moveBox(f) {
       h('button', { type: 'button', onclick: async () => {
         const na = Math.round(+a.value || 0), nr = Math.round(+r.value || 0), ne = Math.round(+e.value || 0);
         if (na < 0 || nr < 0 || ne < 0 || na + nr + ne !== tot) { msg.textContent = `A soma precisa continuar ${FMT.n(tot)}.`; return; }
-        try { await S.db.setDoc('fleet', f.id, { a: na, r: nr, e: ne }); await recalcDesignMaint(f.countryId); toast('Atualizado.'); } catch { toast('Falha ao salvar.'); }
+        try { await S.db.setDoc('fleet', f.id, { a: na, r: nr, e: ne }); toast('Atualizado. A manutenção é recalculada pelo ADM em instantes.'); } catch { toast('Falha ao salvar.'); }
       } }, 'Aplicar'), msg));
 }
 
@@ -3525,8 +3598,9 @@ function moveBox(f) {
 async function recalcNegocios(code, turn) {
   const [as, bs] = await Promise.all([S.db.query('sales', 'sellerId', code), S.db.query('sales', 'buyerId', code)]);
   let ent = 0, sai = 0;
-  as.filter(s => s.status === 'confirmada').forEach(s => (s.installments || []).forEach(i => { if (i.status === 'paga' && i.paidTurn === turn) ent += i.valor; }));
-  bs.filter(s => s.status === 'confirmada').forEach(s => (s.installments || []).forEach(i => { if (i.status === 'paga' && i.paidTurn === turn) sai += i.valor; }));
+  const val = (s, i) => (mkInstallments(Number(s.price) || 0, Math.max(1, Math.min(12, Number(s.parcelas) || 1)), Number(s.juros) || 0, 0)[i.n - 1] || { valor: 0 }).valor;
+  as.filter(s => s.status === 'confirmada').forEach(s => (s.installments || []).forEach(i => { if (i.status === 'paga' && i.paidTurn === turn) ent += val(s, i); }));
+  bs.filter(s => s.status === 'confirmada').forEach(s => (s.installments || []).forEach(i => { if (i.status === 'paga' && i.paidTurn === turn) sai += val(s, i); }));
   await patchCountryV(code, v => { v.neg_ent = ent; v.neg_sai = sai; });
 }
 async function recalcNegociosAll(turn) {
@@ -3537,7 +3611,6 @@ async function recalcNegociosAll(turn) {
 async function payInstallment(sale, n, result) {
   const inst = (sale.installments || []).map(x => x.n === n ? { ...x, status: result, paidTurn: S.currentTurn, paidAt: Date.now() } : x);
   await S.db.setDoc('sales', sale.id, { installments: inst });
-  if (result === 'paga') { await recalcNegocios(sale.sellerId, S.currentTurn); await recalcNegocios(sale.buyerId, S.currentTurn); }
 }
 
 /* ADM confirma: confere o estoque, transfere o equipamento e cria as parcelas */
@@ -3642,7 +3715,7 @@ function renderNegocios(container, me) {
       h('h4', { class: 'part-title' }, 'Parcelas que você deve pagar'),
       toPay.length ? toPay.map(s => h('article', { class: 'act' }, h('h5', {}, `Compra de ${s.sellerName}`), saleItems(s),
         (s.installments || []).map(i => h('div', { style: 'margin:.2rem 0' }, instLine(s, i), ' ',
-          i.status === 'pendente' && i.due <= cur ? [btn('Pagar', async () => { await payInstallment(s, i.n, 'paga'); toast('Pagamento confirmado.'); }), ' ',
+          i.status === 'pendente' && i.due <= cur ? [btn('Pagar', async () => { await payInstallment(s, i.n, 'paga'); toast('Pagamento confirmado. O orçamento é atualizado pelo ADM em instantes.'); }), ' ',
             btn('Calotar', async () => { if (confirm('Dar calote nesta parcela? O vendedor e o ADM serão avisados.')) await payInstallment(s, i.n, 'calote'); }, 'danger')] : null))))
         : h('p', { class: 'muted' }, 'Nenhuma compra com parcelas.'),
       h('h4', { class: 'part-title' }, 'Suas vendas'),
@@ -3699,6 +3772,115 @@ function adminNegocios() {
   un.push(S.db.onCol('tenders', l => { tenders = l; draw(); }));
   S.liveUnsub = () => un.forEach(u => u && u());
   return h('div', { class: 'card' }, h('h3', {}, 'Negócios entre países'), area);
+}
+
+/* =====================================================================
+   SEGURANÇA: instalação do grande ADM, contas de ADM, troca de senha e sincronização
+   ===================================================================== */
+function passwordModal() {
+  const cur = h('input', { type: 'password', required: true, autocomplete: 'current-password' });
+  const n1 = h('input', { type: 'password', required: true, minlength: 6, autocomplete: 'new-password' });
+  const n2 = h('input', { type: 'password', required: true, minlength: 6, autocomplete: 'new-password' });
+  const msg = h('p', { class: 'error', role: 'alert' });
+  const close = () => m.remove();
+  const m = h('div', { class: 'dz-modal', style: 'align-items:center;justify-content:center' },
+    h('form', { class: 'card form', style: 'max-width:380px;width:100%', onsubmit: async e => {
+      e.preventDefault(); msg.textContent = '';
+      if (n1.value.length < 6) { msg.textContent = 'A nova senha precisa ter ao menos 6 caracteres.'; return; }
+      if (n1.value !== n2.value) { msg.textContent = 'As senhas novas não conferem.'; return; }
+      try {
+        const u = S.auth.currentUser;
+        await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, cur.value));
+        await u.updatePassword(n1.value);
+        toast('Senha alterada.'); close();
+      } catch (ex) { msg.textContent = /wrong-password|invalid-credential/.test(ex.code || '') ? 'A senha atual está incorreta.' : 'Não foi possível trocar a senha. Tente de novo.'; }
+    } },
+      h('h2', {}, 'Trocar minha senha'),
+      h('label', {}, 'Senha atual', cur), h('label', {}, 'Nova senha (mínimo 6 caracteres)', n1), h('label', {}, 'Repita a nova senha', n2),
+      msg, h('button', { type: 'submit' }, 'Trocar senha'), h('button', { type: 'button', class: 'secondary', onclick: close }, 'Cancelar')));
+  document.body.appendChild(m);
+}
+
+/* Primeira instalação: cria a conta do grande ADM (Mathlos). Só funciona uma vez e com o código das regras. */
+function viewSetup() {
+  if (S.mode !== 'firebase') { setTimeout(() => go('home'), 0); return h('div'); }
+  const code = h('input', { type: 'text', required: true, autocomplete: 'off' });
+  const pw = h('input', { type: 'password', required: true, minlength: 6, autocomplete: 'new-password' });
+  const pw2 = h('input', { type: 'password', required: true, minlength: 6, autocomplete: 'new-password' });
+  const err = h('p', { class: 'error', role: 'alert' });
+  const btn = h('button', { type: 'submit' }, 'Criar o grande ADM');
+  return h('form', { class: 'card form', onsubmit: async e => {
+    e.preventDefault(); err.textContent = ''; btn.disabled = true;
+    try {
+      if (pw.value.length < 6) throw new Error('A senha precisa ter ao menos 6 caracteres.');
+      if (pw.value !== pw2.value) throw new Error('As senhas não conferem.');
+      let uid;
+      try { uid = (await S.auth.createUserWithEmailAndPassword('mathlos' + ADM_DOMAIN, pw.value)).user.uid; }
+      catch (ex) { throw new Error(ex.code === 'auth/email-already-in-use' ? 'A conta do grande ADM já existe. Volte e entre com o usuário "mathlos".' : 'Não foi possível criar a conta: ' + (ex.message || ex.code)); }
+      try {
+        await S.db.setDoc('admins', uid, { name: 'mathlos', super: true, active: true, setupCode: code.value.trim(), createdAt: Date.now() });
+        await S.db.setDoc('meta', 'setupdone', { at: Date.now(), by: 'mathlos' });
+      } catch (ex) {
+        try { await S.auth.currentUser.delete(); } catch { /* ignore */ }
+        throw new Error('Código de instalação incorreto, ou a instalação já foi feita.');
+      }
+      S.setupDone = true; await resolveSession(); persistSession(); toast('Grande ADM criado. Bem-vindo, Mathlos!'); go('admin');
+    } catch (ex) { err.textContent = ex.message || 'Erro.'; btn.disabled = false; }
+  } },
+    h('h2', {}, 'Primeira instalação'),
+    h('p', { class: 'muted' }, 'Crie a conta do grande ADM (usuário "mathlos"). Use o código de instalação que você colocou nas regras do Firebase.'),
+    h('label', {}, 'Código de instalação', code), h('label', {}, 'Senha (mínimo 6 caracteres)', pw), h('label', {}, 'Repita a senha', pw2), err, btn,
+    h('button', { type: 'button', class: 'secondary', onclick: () => go('login') }, 'Voltar'));
+}
+
+/* ---------- ADM: aba Contas ADM (só o grande ADM) ---------- */
+function adminTeam() {
+  const area = h('div'); let list = [];
+  const user = h('input', { type: 'text', maxlength: 30, placeholder: 'Usuário do novo ADM (ex.: vini)', autocomplete: 'off' });
+  const pw = h('input', { type: 'text', placeholder: 'Senha (mínimo 6 caracteres)', autocomplete: 'off' });
+  const msg = h('p', { class: 'error', role: 'alert' });
+  const create = h('button', { type: 'button', onclick: async () => {
+    msg.textContent = '';
+    const slug = slugName(user.value);
+    if (slug.length < 2) { msg.textContent = 'Use letras ou números no usuário.'; return; }
+    if (pw.value.length < 6) { msg.textContent = 'A senha precisa ter ao menos 6 caracteres.'; return; }
+    create.disabled = true;
+    try {
+      const uid = await S.db.createAuthUser(slug + ADM_DOMAIN, pw.value);
+      await S.db.setDoc('admins', uid, { name: slug, super: false, active: true, createdAt: Date.now(), createdBy: S.session.name });
+      toast(`ADM "${slug}" criado. Passe o usuário e a senha para a pessoa.`); user.value = ''; pw.value = '';
+    } catch (ex) { msg.textContent = ex.code === 'auth/email-already-in-use' ? 'Esse usuário já existe. Escolha outro nome.' : (ex.code === 'auth/weak-password' ? 'Senha fraca: use ao menos 6 caracteres.' : 'Não foi possível criar: ' + (ex.message || ex.code)); }
+    create.disabled = false;
+  } }, 'Criar ADM');
+  const draw = () => {
+    const rows = list.slice().sort((a, b) => (b.super ? 1 : 0) - (a.super ? 1 : 0) || collator.compare(a.name, b.name));
+    area.replaceChildren(h('table', { class: 'list' }, h('thead', {}, h('tr', {}, ['Usuário', 'Tipo', 'Situação', ''].map(t => h('th', {}, t)))),
+      h('tbody', {}, rows.map(a => h('tr', {}, h('td', {}, cap(a.name)), h('td', {}, a.super ? 'Grande ADM' : 'ADM'), h('td', {}, a.active ? 'Ativo' : 'Desativado'),
+        h('td', {}, a.super ? '' : h('button', { type: 'button', class: a.active ? 'danger' : '', onclick: async () => {
+          if (a.active && !confirm(`Desativar o ADM "${cap(a.name)}"? Ele perde o acesso na hora.`)) return;
+          try { await S.db.setDoc('admins', a.id, { active: !a.active }); } catch { toast('Falha.'); }
+        } }, a.active ? 'Desativar' : 'Reativar')))))));
+  };
+  S.liveUnsub = S.db.onCol('admins', l => { list = l; draw(); });
+  return h('div', { class: 'card' }, h('h3', {}, 'Contas de ADM'),
+    h('p', { class: 'muted' }, 'Só você (grande ADM) vê esta aba. Crie o usuário e a senha, e passe para a pessoa. Cada ADM pode trocar a própria senha no botão "Senha" do topo. Para dar uma senha nova a quem esqueceu, desative a conta e crie outra com outro nome.'),
+    h('div', { class: 'row', style: 'gap:.5rem;flex-wrap:wrap' }, user, pw, create), msg, area);
+}
+
+/* O ADM mantém atualizados os valores que dependem de projetos e pagamentos (os jogadores não gravam nos dados dos países) */
+const listAll = c => new Promise(res => { let un; un = S.db.onCol(c, l => { res(l); setTimeout(() => un && un(), 0); }); });
+async function syncDerived() {
+  if (!S.session || S.session.role !== 'admin') return;
+  const [fleet, sales] = await Promise.all([listAll('fleet'), listAll('sales')]);
+  const fl = new Set(fleet.map(f => f.countryId)), ng = new Set();
+  sales.filter(s => s.status === 'confirmada').forEach(s => { ng.add(s.sellerId); ng.add(s.buyerId); });
+  for (const id of fl) await recalcDesignMaint(id);
+  for (const id of ng) await recalcNegocios(id, S.currentTurn);
+}
+function startDerivedSync() {
+  if (S.syncTimer) return;
+  syncDerived().catch(e => console.error(e));
+  S.syncTimer = setInterval(() => { if (S.view === 'admin' && document.visibilityState === 'visible') syncDerived().catch(e => console.error(e)); }, 180000);
 }
 
 /* ---------- Início ---------- */
