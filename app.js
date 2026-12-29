@@ -6,7 +6,7 @@
    ===================================================================== */
 
 /* ---------- Configuração do jogo ---------- */
-const APP_VERSION = '15 (projetos próprios, frota com ficha e capacidade de produção)';
+const APP_VERSION = '16 (negócios: vendas, parcelas, licitações)';
 const MAX_TURNS = 25;
 const N_INTERNAS = 10;
 const N_EXTERNAS = 5;
@@ -691,7 +691,7 @@ function viewGame() {
       S.viewTurn === S.currentTurn ? h('span', { class: 'badge' }, 'Turno atual') : h('span', { class: 'badge off' }, 'Turno encerrado'));
   }
   function drawTabs() {
-    const items = [['acoes', '1 · Ações'], ['producoes', '2 · Produções'], ['projetos', '3 · Projetos'], ['noticias', '4 · Notícias'], ['guerras', '5 · Guerras']];
+    const items = [['acoes', '1 · Ações'], ['producoes', '2 · Produções'], ['projetos', '3 · Projetos'], ['negocios', '4 · Negócios'], ['noticias', '5 · Notícias'], ['guerras', '6 · Guerras']];
     tabs.replaceChildren(...items.map(([k, label]) => h('button', {
       type: 'button', class: S.section === k ? 'active' : '',
       onclick: () => { S.section = k; drawTabs(); drawContent(); }
@@ -702,6 +702,7 @@ function viewGame() {
     if (S.section === 'acoes') renderAcoes(content, me);
     else if (S.section === 'producoes') renderProducoes(content, me);
     else if (S.section === 'projetos') renderProjetos(content, me);
+    else if (S.section === 'negocios') renderNegocios(content, me);
     else if (S.section === 'noticias') renderTexto(content, 'news', 'Notícias', 'Nenhuma notícia publicada neste turno ainda.');
     else renderGuerras(content);
   }
@@ -755,7 +756,9 @@ function buildForm(me, turn, redraw) {
   try { draft = JSON.parse(localStorage.getItem(key)) || {}; } catch { draft = {}; }
   const refs = { internal: [], external: [] };
   const capUpdaters = [], fleetRedraw = [];
-  let fleetMine = [], capInfo = null;
+  let fleetMine = [], capInfo = null, sellerCtx = { v: {}, pend: {} };
+  const saleRedraw = [];
+  loadSellerCtx(me.countryId).then(c => { sellerCtx = c; saleRedraw.forEach(f => f()); }).catch(() => {});
   const refreshCaps = () => capUpdaters.forEach(f => f());
   const itemMeta = k => {
     if (k.startsWith('dz:')) { const f = fleetMine.find(x => x.id === k.slice(3)); return f ? { label: f.name, base: f.key } : { label: k, base: k }; }
@@ -766,7 +769,7 @@ function buildForm(me, turn, redraw) {
     refs.internal.forEach(r => { const a = r.get(); if (a.kind === 'prod' && a.cat) (a.items || []).forEach(it => { t[a.cat] = (t[a.cat] || 0) + (Number(it.qty) || 0) * capPts(itemBase(it)); }); });
     return t;
   };
-  const unF = S.db.onCol('fleet', l => { fleetMine = l; fleetRedraw.forEach(f => f()); }, 'countryId', me.countryId);
+  const unF = S.db.onCol('fleet', l => { fleetMine = l; fleetRedraw.forEach(f => f()); saleRedraw.forEach(f => f()); }, 'countryId', me.countryId);
   S.liveUnsub = unF;
   capUsage(me.countryId).then(ci => { capInfo = ci; refreshCaps(); }).catch(() => {});
   const status = h('span', { class: 'status' }, 'Seu rascunho é salvo automaticamente neste navegador.');
@@ -803,10 +806,32 @@ function buildForm(me, turn, redraw) {
     cnt();
     const b = h('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal', placeholder: '0', 'aria-label': `Orçamento da ação ${i + 1}`, oninput: saveDraft });
     b.value = d.budget == null ? '' : d.budget;
+    const bl = h('label', { class: 'budget-label' }, (kind === 'external' && d.kind === 'sale') ? 'VALOR DA VENDA (US$): ' : 'ORÇAMENTO: ', b);
 
     /* Só nas ações INTERNAS: "Ação normal" ou "Produção" (escolhe a categoria e marca os veículos) */
     let isProd = kind === 'internal' && d.kind === 'prod', cat = isProd ? (d.cat || '') : '', items = {};
     if (isProd) (d.items || []).forEach(it => { items[it.key] = it.qty; });
+    /* Só nas ações EXTERNAS: "Ação normal" ou "Decretar venda" (comprador, equipamento do seu estoque, valor, parcelas) */
+    let isSale = kind === 'external' && d.kind === 'sale';
+    const sd = (isSale && d.sale) || {};
+    const saleSel = kind === 'external' ? h('select', { 'aria-label': `Tipo da ação ${i + 1}`, class: 'typesel' },
+      h('option', { value: 'normal' }, 'Ação normal'), h('option', { value: 'sale' }, 'Decretar venda')) : null;
+    if (saleSel) saleSel.value = isSale ? 'sale' : 'normal';
+    const buyerSel = h('select', { 'aria-label': 'País comprador' }, h('option', { value: '' }, '— país comprador —'),
+      S.players.filter(p => p.countryId !== me.countryId).slice().sort((x, y) => collator.compare(x.countryName, y.countryName)).map(p => h('option', { value: p.countryId }, p.countryName)));
+    buyerSel.value = sd.buyer || '';
+    const scatSel = h('select', { 'aria-label': 'Tipo de equipamento a vender' }, h('option', { value: '' }, '— tipo de equipamento —'), PROD_CATS.map(([c, l]) => h('option', { value: c }, l)));
+    scatSel.value = sd.cat || '';
+    const picker = makeStockPicker(() => ({ fleet: fleetMine, ctx: sellerCtx }), () => saveDraft(), sd.cat || '', sd.items);
+    const parInp = h('input', { type: 'number', min: 1, max: 12, step: 1, class: 'cell n', value: sd.parcelas || 1, oninput: saveDraft });
+    const jurInp = h('input', { type: 'number', min: 0, step: 'any', class: 'cell n', value: sd.juros || 0, oninput: saveDraft });
+    const saleBox = kind === 'external' ? h('div', { class: 'prodbox' }, buyerSel, scatSel, picker.el,
+      h('div', { class: 'row', style: 'margin-top:.4rem;gap:.8rem;flex-wrap:wrap' }, h('label', {}, 'Parcelas (1 a 12): ', parInp), h('label', {}, 'Juros por parcela (%): ', jurInp)),
+      h('p', { class: 'muted', style: 'font-size:.85rem' }, 'O valor da venda é o campo ORÇAMENTO logo abaixo. O comprador precisa aceitar e o ADM confirma. Só aparece o que você tem em Ativos e que ainda não foi oferecido.')) : null;
+    if (saleBox) { saleBox.hidden = !isSale; saleRedraw.push(() => picker.draw()); }
+    if (saleSel) saleSel.addEventListener('change', () => { isSale = saleSel.value === 'sale'; saleBox.hidden = !isSale; bl.firstChild.textContent = isSale ? 'VALOR DA VENDA (US$): ' : 'ORÇAMENTO: '; saveDraft(); });
+    scatSel.addEventListener('change', () => { picker.setCat(scatSel.value); saveDraft(); });
+    buyerSel.addEventListener('change', saveDraft);
     const typeSel = kind === 'internal' ? h('select', { 'aria-label': `Tipo da ação ${i + 1}`, class: 'typesel' },
       h('option', { value: 'normal' }, 'Ação normal'), h('option', { value: 'prod' }, 'Produção')) : null;
     if (typeSel) typeSel.value = isProd ? 'prod' : 'normal';
@@ -859,15 +884,16 @@ function buildForm(me, turn, redraw) {
     refs[kind].push({
       get: () => {
         const base = { title: t.value.trim(), text: x.value.trim(), budget: b.value === '' ? null : Number(b.value) };
+        if (isSale) return { ...base, kind: 'sale', sale: { buyer: buyerSel.value, buyerName: (buyerSel.selectedOptions[0] || {}).textContent || '', cat: picker.cat(), items: picker.get(), parcelas: Math.max(1, Math.min(12, Math.round(Number(parInp.value) || 1))), juros: Math.max(0, Number(jurInp.value) || 0) } };
         if (!isProd) return base;
         return { ...base, kind: 'prod', cat, items: cat ? Object.entries(items).map(([key, qty]) => { const m = itemMeta(key); return { key, base: m.base, label: m.label, qty: Number(qty) || 0 }; }) : [] };
       }
     });
     return h('div', { class: 'act-form' },
-      h('div', { class: 'act-head' }, h('span', { class: 'num' }, `${i + 1}-`), t, typeSel),
-      prodBox,
+      h('div', { class: 'act-head' }, h('span', { class: 'num' }, `${i + 1}-`), t, typeSel || saleSel),
+      prodBox, saleBox,
       x,
-      h('div', { class: 'act-foot' }, cn, h('label', { class: 'budget-label' }, 'ORÇAMENTO: ', b)));
+      h('div', { class: 'act-foot' }, cn, bl));
   }
 
   const btn = h('button', { type: 'button', class: 'big' }, 'Enviar turno');
@@ -877,7 +903,7 @@ function buildForm(me, turn, redraw) {
     data.internal.forEach(a => {
       if (a.kind === 'prod') { a.items = a.items.filter(it => it.qty >= 1); if (!a.title && a.cat) a.title = `Produção de ${PROD_CAT_LABEL[a.cat]}`; }
     });
-    const filled = [...data.internal, ...data.external].filter(a => a.title || a.text || a.budget != null || (a.kind === 'prod' && a.items.length));
+    const filled = [...data.internal, ...data.external].filter(a => a.title || a.text || a.budget != null || (a.kind === 'prod' && a.items.length) || a.kind === 'sale');
     const badProd = data.internal.findIndex(a => a.kind === 'prod' && !a.items.length);
     if (badProd >= 0) { msg.textContent = `Ação interna ${badProd + 1}: escolha a categoria e marque ao menos um veículo com quantidade (1 ou mais), ou mude para "Ação normal".`; return; }
     if (data.internal.some(a => a.kind === 'prod')) {
@@ -889,6 +915,25 @@ function buildForm(me, turn, redraw) {
             msg.textContent = `Capacidade de produção insuficiente em ${PROD_CAT_LABEL[c]}: total ${FMT.n(cp)}, em uso ${FMT.n(ci.used[c])}, livre ${FMT.n(Math.max(0, cp - ci.used[c]))}, mas você pediu ${FMT.n(qty)}. Reduza as quantidades.`;
             return;
           }
+        }
+      } catch (e) { console.error(e); }
+    }
+    const saleIdx = data.external.map((a, i) => a.kind === 'sale' ? i : -1).filter(i => i >= 0);
+    if (saleIdx.length) {
+      for (const i of saleIdx) {
+        const a = data.external[i], sl = a.sale;
+        if (!sl.buyer) { msg.textContent = `Ação externa ${i + 1}: escolha o país comprador.`; return; }
+        if (!sl.items.length) { msg.textContent = `Ação externa ${i + 1}: marque o que está vendendo e a quantidade.`; return; }
+        if (!(a.budget > 0)) { msg.textContent = `Ação externa ${i + 1}: informe o valor da venda (campo acima do botão).`; return; }
+        if (!a.title) a.title = `Venda para ${sl.buyerName}`;
+      }
+      try {
+        const [ctx, fl] = await Promise.all([loadSellerCtx(me.countryId), S.db.query('fleet', 'countryId', me.countryId)]);
+        const use = {};
+        saleIdx.forEach(i => data.external[i].sale.items.forEach(it => { use[it.key] = (use[it.key] || 0) + it.qty; }));
+        for (const [k, q] of Object.entries(use)) {
+          const have = k.startsWith('dz:') ? Math.max(0, (Number((fl.find(f => f.id === k.slice(3)) || {}).a) || 0) - (ctx.pend[k] || 0)) : Math.max(0, stockOf(ctx.v, k) - (ctx.pend[k] || 0));
+          if (q > have) { msg.textContent = `Você não tem estoque suficiente para vender: pediu ${FMT.n(q)} e só há ${FMT.n(have)} disponível (${k.startsWith('dz:') ? (fl.find(f => f.id === k.slice(3)) || {}).name : (PROD_LABEL[k] || k)}).`; return; }
         }
       } catch (e) { console.error(e); }
     }
@@ -907,6 +952,12 @@ function buildForm(me, turn, redraw) {
         turn, countryId: me.countryId, countryName: me.countryName, playerName: me.playerName,
         internal: data.internal, external: data.external, submittedAt: Date.now()
       });
+      for (const i of saleIdx) {
+        const a = data.external[i], sl = a.sale;
+        await S.db.setDoc('sales', `${turn}_${me.countryId}_${i}`, {
+          turn, sellerId: me.countryId, sellerName: me.countryName, buyerId: sl.buyer, buyerName: sl.buyerName, cat: sl.cat, items: sl.items,
+          price: Number(a.budget) || 0, parcelas: sl.parcelas, juros: sl.juros, title: a.title, status: 'oferta', source: 'acao', createdAt: Date.now() });
+      }
       try { localStorage.removeItem(key); } catch { /* ignore */ }
       toast('Turno enviado com sucesso!');
       redraw();
@@ -931,12 +982,12 @@ const prodItemsView = (a, showDur) => a && a.kind === 'prod' && (a.items || []).
 function sheet(doc, withProd) {
   const part = (title, list) => {
     const items = (list || []).map((a, i) => ({ ...a, n: i + 1 }))
-      .filter(a => a.title || a.text || (a.budget != null && a.budget !== '') || a.kind === 'prod');
+      .filter(a => a.title || a.text || (a.budget != null && a.budget !== '') || a.kind === 'prod' || a.kind === 'sale');
     return h('section', {},
       h('h4', { class: 'part-title' }, title),
       items.length ? items.map(a => h('article', { class: 'act' },
         h('h5', {}, `${a.n}- ${a.title || '(sem título)'}`),
-        withProd ? prodItemsView(a, false) : null,
+        withProd ? prodItemsView(a, false) : null, saleView(a),
         h('p', { class: 'prewrap' }, a.text || ''),
         h('p', { class: 'budget' }, 'ORÇAMENTO: ', h('b', {}, a.budget == null || a.budget === '' ? '—' : fmtNum(a.budget)))))
         : h('p', { class: 'muted' }, 'Nenhuma ação.'));
@@ -1001,7 +1052,7 @@ function resultSheet(res, act) {
   const part = (title, list, key) => {
     const verdicts = (res.actions || {})[key] || [];
     const items = (list || []).map((a, i) => ({ ...a, n: i + 1, j: verdicts[i] || {} }))
-      .filter(a => a.title || a.text || (a.budget != null && a.budget !== '') || a.kind === 'prod');
+      .filter(a => a.title || a.text || (a.budget != null && a.budget !== '') || a.kind === 'prod' || a.kind === 'sale');
     return h('section', {},
       h('h4', { class: 'part-title' }, title),
       items.length ? items.map(a => h('article', { class: 'act' },
@@ -1193,11 +1244,11 @@ function viewAdmin() {
   function draw() {
     cleanupLive();
     S.refreshAdminPlayers = S.refreshAdminTurn = S.refreshAdminCountries = null;
-    tabs.replaceChildren(...[['painel', 'Painel'], ['julgar', 'Turnos enviados'], ['dados', 'Dados dos países'], ['criar', 'Criar país'], ['anexar', 'Anexar país'], ['bandeiras', 'Bandeiras'], ['producoes', 'Produções'], ['projetos', 'Projetos'], ['formulas', 'Fórmulas'], ['noticias', 'Notícias e Guerras'], ['contas', 'Contas']].map(([k, label]) => h('button', {
+    tabs.replaceChildren(...[['painel', 'Painel'], ['julgar', 'Turnos enviados'], ['dados', 'Dados dos países'], ['criar', 'Criar país'], ['anexar', 'Anexar país'], ['bandeiras', 'Bandeiras'], ['producoes', 'Produções'], ['projetos', 'Projetos'], ['negocios', 'Negócios'], ['formulas', 'Fórmulas'], ['noticias', 'Notícias e Guerras'], ['contas', 'Contas']].map(([k, label]) => h('button', {
       type: 'button', class: S.adminTab === k ? 'active' : '',
       onclick: () => { S.adminTab = k; draw(); }
     }, label)));
-    const pages = { julgar: adminJudge, dados: adminCountries, criar: adminCreate, anexar: adminAnnex, bandeiras: adminFlags, producoes: adminProductions, projetos: adminFleet, formulas: adminFormulas, noticias: adminNews, contas: adminAccounts };
+    const pages = { julgar: adminJudge, dados: adminCountries, criar: adminCreate, anexar: adminAnnex, bandeiras: adminFlags, producoes: adminProductions, projetos: adminFleet, negocios: adminNegocios, formulas: adminFormulas, noticias: adminNews, contas: adminAccounts };
     content.replaceChildren(pages[S.adminTab] ? pages[S.adminTab]() : adminPanel());
     if (S.adminTab === 'dados') S.refreshAdminCountries = draw;   // a tabela é refeita quando a lista de países muda
   }
@@ -1436,7 +1487,7 @@ function judgeForm(doc, prev, back) {
     dado.addEventListener('change', upd); upd();
     return h('article', { class: 'act' },
       h('h5', {}, `${i + 1}- ${a.title || '(sem título)'}`),
-      prodItemsView(a, true),
+      prodItemsView(a, true), saleView(a),
       h('p', { class: 'prewrap' }, a.text || ''),
       h('p', { class: 'budget' }, 'ORÇAMENTO: ', h('b', {}, a.budget == null || a.budget === '' ? '—' : fmtNum(a.budget))),
       h('div', { class: 'judge-box' },
@@ -1523,6 +1574,7 @@ function adminPanel() {
       if (to < from) n = await rewindTurn(to);
       await S.db.setDoc('meta', 'game', { currentTurn: to });
       await reconcileProduction(to);
+      await recalcNegociosAll(to);
       toast(to < from ? `Voltou para ${turnLabel(to)}. ${n} julgamento(s) desfeito(s): reenvie em "Turnos enviados".` : `Turno atual: ${turnLabel(to)}`);
     } catch (e) { console.error(e); toast('Falha ao mudar o turno. Confira e tente de novo.'); }
     saveTurn.disabled = false;
@@ -1958,7 +2010,7 @@ const CALC_DEFS = {
 };
 
 const DETAIL_SECTIONS = [
-  { id: 'geral', title: 'Níveis e orçamento', inputs: F_NIV, calcs: ['orc'] },
+  { id: 'geral', title: 'Níveis e orçamento', inputs: [...F_NIV, ['neg_ent', 'Recebido em vendas neste turno (automático)', 'usd'], ['neg_sai', 'Pago em compras neste turno (automático)', 'usd']], calcs: ['orc'] },
   { id: 'ex', title: 'Exército', inputs: F_EX, calcs: ['ex_recrut', 'ex_total', 'ex_sal', 'ex_manut'] },
   { id: 'mr', title: 'Marinha', inputs: F_MR, units: U_MR, calcs: ['mr_custo'] },
   { id: 'ae', title: 'Aeronáutica', inputs: F_AE, units: U_AE, calcs: ['ae_manut'] },
@@ -1987,7 +2039,7 @@ function calcCountry(v) {
   /* Geral!L (Orçamento). Igual à planilha, o salário do Exército é subtraído duas vezes
      (uma dentro da manutenção do Exército e outra no final). Na aba Fórmulas dá para desligar isso. */
   c.orc = n('pib') * FORM.orc_pct / 100 * (n('urb') / 100)
-    - c.ex_manut - n('mr_manut') - c.mr_custo - c.ae_manut - c.vc_manut - c.as_manut - (FORM.sal_duplo ? c.ex_sal : 0);
+    - c.ex_manut - n('mr_manut') - c.mr_custo - c.ae_manut - c.vc_manut - c.as_manut - (FORM.sal_duplo ? c.ex_sal : 0) + n('neg_ent') - n('neg_sai');
   /* CAPACIDADE DE PRODUÇÃO: a planilha não tem fórmula (os valores são digitados). Quando você
      definir uma, calcule aqui (ex.: c.mr_cap = ...) e troque o campo por calculado em F_MR/F_AE/F_VC/F_AS. */
   return c;
@@ -3289,9 +3341,9 @@ async function saveProject(me, m) {
     stats: (f.stats || []).map(x => Array.isArray(x) ? { v: String(x[0]), l: String(x[1]) } : x),
     sections: (f.sections || []).map(sec => ({ t: sec.t || '', rows: (sec.rows || []).map(r => Array.isArray(r) ? { k: String(r[0]), v: String(r[1]) } : r), items: sec.items || [] }))
   };
-  const id = `${me.countryId}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const designId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, id = `${me.countryId}_${designId}`;
   await S.db.setDoc('fleet', id, {
-    countryId: me.countryId, countryName: me.countryName, creatorId: me.countryId, creatorName: me.countryName,
+    designId, countryId: me.countryId, countryName: me.countryName, creatorId: me.countryId, creatorName: me.countryName,
     name: String(m.nome).slice(0, 80), cat: m.cat, key: m.key, modelo: m.modelo || '', cost: Number(m.custo) || 0,
     tec: Number(m.tec) || 0, ficha, extra: m.extra || {}, a: 0, r: 0, e: 0, createdAt: Date.now()
   });
@@ -3354,7 +3406,7 @@ function renderProjetos(container, me) {
     h('div', { class: 'row' }, sel, start), area));
   const draw = list => {
     const rows = list.slice().sort((x, y) => collator.compare(x.name, y.name));
-    area.replaceChildren(rows.length ? rows.map(f => fleetCard(f, me, (ff, tot) => tot === 0
+    area.replaceChildren(rows.length ? rows.map(f => fleetCard(f, me, (ff, tot) => tot > 0 ? moveBox(ff) : tot === 0
       ? h('div', { class: 'row', style: 'margin-top:.5rem' }, h('button', { type: 'button', class: 'danger', onclick: async () => {
           if (!confirm(`Excluir o projeto "${ff.name}"?`)) return;
           try { await S.db.deleteDoc('fleet', ff.id); toast('Projeto excluído.'); } catch { toast('Falha ao excluir.'); }
@@ -3393,6 +3445,261 @@ function adminFleet() {
   };
   S.liveUnsub = S.db.onCol('fleet', draw);
   return h('div', { class: 'card' }, h('h3', {}, 'Projetos dos países'), area);
+}
+
+/* =====================================================================
+   NEGÓCIOS: vendas entre países, parcelas com juros, calote e licitações
+   Coleções: 'sales' (vendas), 'tenders' (licitações), 'bids' (ofertas de licitação)
+   Venda: oferta → (comprador) aceita/recusa → (ADM) confirma/nega → parcelas (comprador paga ou dá calote)
+   Parcela n vale  preço/N × (1 + juros% × (n−1))  e vence no turno da confirmação + (n−1).
+   Pagamento confirmado move o orçamento daquele turno (campos automáticos neg_ent / neg_sai) e zera na virada do turno.
+   ===================================================================== */
+const stockOf = (v, k) => k.startsWith('as_') ? (Number(v[k]) || 0) : unitTotal(v, k);
+async function loadSellerCtx(code) {
+  const [pub, sales] = await Promise.all([S.db.getDoc('cdata_pub', code), S.db.query('sales', 'sellerId', code)]);
+  const pend = {};
+  sales.filter(s => s.status === 'oferta' || s.status === 'aceita').forEach(s => (s.items || []).forEach(it => { pend[it.key] = (pend[it.key] || 0) + (Number(it.qty) || 0); }));
+  return { v: (pub && pub.v) || {}, pend };
+}
+const mkInstallments = (price, N, j, start) => Array.from({ length: N }, (_, i) => ({ n: i + 1, due: start + i, valor: Math.round(price / N * (1 + (j || 0) / 100 * i)), status: 'pendente' }));
+const instTotal = s => (s.installments && s.installments.length ? s.installments : mkInstallments(Number(s.price) || 0, Number(s.parcelas) || 1, Number(s.juros) || 0, 0)).reduce((t, i) => t + i.valor, 0);
+
+/* Seletor do que está no estoque do vendedor (genéricos + projetos), por categoria */
+function makeStockPicker(getData, onChange, cat0, items0) {
+  let cat = cat0 || '';
+  const qtys = {};
+  (items0 || []).forEach(it => { qtys[it.key] = it.qty; });
+  const el = h('div', { class: 'prodlist' });
+  const avail = key => {
+    const { fleet, ctx } = getData(), pend = (ctx && ctx.pend) || {};
+    if (key.startsWith('dz:')) { const f = fleet.find(x => x.id === key.slice(3)); return Math.max(0, (f ? Number(f.a) || 0 : 0) - (pend[key] || 0)); }
+    return Math.max(0, stockOf((ctx && ctx.v) || {}, key) - (pend[key] || 0));
+  };
+  const allRows = () => {
+    const C = PROD_CATS.find(z => z[0] === cat); if (!C) return [];
+    const { fleet } = getData();
+    return [...C[2].map(([k, l]) => ({ key: k, base: k, label: l })),
+      ...fleet.filter(f => f.cat === cat).map(f => ({ key: 'dz:' + f.id, base: f.key, label: '★ ' + f.name }))];
+  };
+  const draw = () => {
+    const rows = allRows().map(r => ({ ...r, max: avail(r.key) })).filter(r => r.max > 0);
+    el.replaceChildren(!cat ? h('p', { class: 'muted' }, 'Escolha o tipo de equipamento.')
+      : rows.length ? [h('p', { class: 'muted', style: 'margin:.2rem 0' }, 'Marque o que quer vender (disponível nos Ativos):'), rows.map(r => {
+        const chk = h('input', { type: 'checkbox', 'aria-label': r.label }); chk.checked = r.key in qtys;
+        const q = h('input', { type: 'number', min: 1, max: r.max, step: 1, class: 'cell n', placeholder: 'Qtd' });
+        q.value = qtys[r.key] || ''; q.disabled = !chk.checked;
+        chk.addEventListener('change', () => { if (chk.checked) { qtys[r.key] = 1; q.value = 1; q.disabled = false; } else { delete qtys[r.key]; q.value = ''; q.disabled = true; } onChange(); });
+        q.addEventListener('input', () => { qtys[r.key] = Math.max(0, Math.min(r.max, Math.floor(Number(q.value) || 0))); onChange(); });
+        return h('label', { class: 'prodrow' }, chk, h('span', {}, r.label, h('small', { class: 'muted' }, ` (disponível: ${FMT.n(r.max)})`)), q);
+      })]
+        : h('p', { class: 'notice' }, 'Você não tem nada disponível nessa categoria (só entram os Ativos que ainda não foram oferecidos).'));
+  };
+  draw();
+  return {
+    el, draw, cat: () => cat,
+    setCat(c) { cat = c; Object.keys(qtys).forEach(k => delete qtys[k]); draw(); },
+    get() { const all = Object.fromEntries(allRows().map(r => [r.key, r])); return Object.entries(qtys).filter(([k, q]) => q > 0 && all[k]).map(([k, q]) => ({ key: k, base: all[k].base, label: all[k].label, qty: Number(q) })); }
+  };
+}
+
+const saleView = a => a && a.kind === 'sale' && a.sale
+  ? h('div', { class: 'prodsum' }, h('b', {}, `Venda para ${a.sale.buyerName || a.sale.buyer} — ${PROD_CAT_LABEL[a.sale.cat] || a.sale.cat}: `),
+    h('ul', { style: 'margin:.2rem 0' }, (a.sale.items || []).map(it => h('li', {}, `${FMT.n(it.qty)} × ${it.label}`))),
+    h('p', { style: 'margin:.1rem 0' }, `Valor: ${FMT.usd(Number(a.budget) || 0)} · ${a.sale.parcelas}x · juros ${a.sale.juros || 0}% por parcela`))
+  : null;
+
+/* Mover Ativos / Reserva / Estoque de um projeto próprio */
+function moveBox(f) {
+  const mk = v => { const i = h('input', { type: 'number', min: 0, step: 1, class: 'cell n' }); i.value = Number(v) || 0; return i; };
+  const a = mk(f.a), r = mk(f.r), e = mk(f.e), tot = (Number(f.a) || 0) + (Number(f.r) || 0) + (Number(f.e) || 0);
+  const msg = h('span', { class: 'muted' });
+  return h('div', { style: 'margin-top:.6rem' }, h('b', {}, 'Redistribuir entre Ativos, Reserva e Estoque'),
+    h('div', { class: 'row', style: 'gap:.6rem;flex-wrap:wrap;margin:.3rem 0' }, h('label', {}, 'Ativos ', a), h('label', {}, 'Reserva ', r), h('label', {}, 'Estoque ', e),
+      h('button', { type: 'button', onclick: async () => {
+        const na = Math.round(+a.value || 0), nr = Math.round(+r.value || 0), ne = Math.round(+e.value || 0);
+        if (na < 0 || nr < 0 || ne < 0 || na + nr + ne !== tot) { msg.textContent = `A soma precisa continuar ${FMT.n(tot)}.`; return; }
+        try { await S.db.setDoc('fleet', f.id, { a: na, r: nr, e: ne }); await recalcDesignMaint(f.countryId); toast('Atualizado.'); } catch { toast('Falha ao salvar.'); }
+      } }, 'Aplicar'), msg));
+}
+
+/* ---- caixa de negócios ---- */
+async function recalcNegocios(code, turn) {
+  const [as, bs] = await Promise.all([S.db.query('sales', 'sellerId', code), S.db.query('sales', 'buyerId', code)]);
+  let ent = 0, sai = 0;
+  as.filter(s => s.status === 'confirmada').forEach(s => (s.installments || []).forEach(i => { if (i.status === 'paga' && i.paidTurn === turn) ent += i.valor; }));
+  bs.filter(s => s.status === 'confirmada').forEach(s => (s.installments || []).forEach(i => { if (i.status === 'paga' && i.paidTurn === turn) sai += i.valor; }));
+  await patchCountryV(code, v => { v.neg_ent = ent; v.neg_sai = sai; });
+}
+async function recalcNegociosAll(turn) {
+  const ids = new Set();
+  (await S.db.query('sales', 'status', 'confirmada')).forEach(s => { ids.add(s.sellerId); ids.add(s.buyerId); });
+  for (const id of ids) await recalcNegocios(id, turn);
+}
+async function payInstallment(sale, n, result) {
+  const inst = (sale.installments || []).map(x => x.n === n ? { ...x, status: result, paidTurn: S.currentTurn, paidAt: Date.now() } : x);
+  await S.db.setDoc('sales', sale.id, { installments: inst });
+  if (result === 'paga') { await recalcNegocios(sale.sellerId, S.currentTurn); await recalcNegocios(sale.buyerId, S.currentTurn); }
+}
+
+/* ADM confirma: confere o estoque, transfere o equipamento e cria as parcelas */
+async function confirmSale(sale) {
+  const [spub, seller] = await Promise.all([S.db.getDoc('cdata_pub', sale.sellerId), S.db.query('fleet', 'countryId', sale.sellerId)]);
+  const sv = (spub && spub.v) || {}, sd = {}, bd = {}, copies = [];
+  for (const it of sale.items || []) {
+    const q = Number(it.qty) || 0;
+    if (it.key.startsWith('dz:')) {
+      const f = seller.find(x => x.id === it.key.slice(3));
+      if (!f || (Number(f.a) || 0) < q) throw new Error(`${sale.sellerName} não tem mais ${q} × ${it.label} nos Ativos.`);
+      const did = f.designId || f.id.slice(String(f.countryId).length + 1), copyId = `${sale.buyerId}_${did}`;
+      copies.push([copyId, f]);
+      sd[it.key] = -q; bd['dz:' + copyId] = q;
+    } else {
+      if (stockOf(sv, it.key) < q) throw new Error(`${sale.sellerName} não tem mais ${q} × ${it.label}.`);
+      sd[it.key] = -q; bd[it.key] = q;
+    }
+  }
+  for (const [copyId, f] of copies) {
+    if (!(await S.db.getDoc('fleet', copyId))) {
+      const c = { ...f }; delete c.id;
+      await S.db.setDoc('fleet', copyId, { ...c, designId: f.designId || copyId.slice(sale.buyerId.length + 1), countryId: sale.buyerId, countryName: sale.buyerName, a: 0, r: 0, e: 0 });
+    }
+  }
+  await applyUnitDeltas(sale.sellerId, sd);
+  await applyUnitDeltas(sale.buyerId, bd);
+  const N = Math.max(1, Math.min(12, Number(sale.parcelas) || 1));
+  await S.db.setDoc('sales', sale.id, { status: 'confirmada', confirmedTurn: S.currentTurn, confirmedAt: Date.now(), installments: mkInstallments(Number(sale.price) || 0, N, Number(sale.juros) || 0, S.currentTurn) });
+}
+
+const SALE_STATUS = { oferta: 'Aguardando o comprador', aceita: 'Aguardando confirmação do ADM', recusada: 'Recusada pelo comprador', negada: 'Negada pelo ADM', cancelada: 'Cancelada pelo vendedor', confirmada: 'Confirmada' };
+const INST_STATUS = { pendente: 'a pagar', paga: 'paga', calote: 'CALOTE' };
+const saleItems = s => h('ul', { style: 'margin:.2rem 0' }, (s.items || []).map(it => h('li', {}, `${FMT.n(it.qty)} × ${it.label}`)));
+const saleTerms = s => `Valor ${FMT.usd(s.price)} · ${s.parcelas}x · juros ${s.juros || 0}% por parcela · total a pagar ${FMT.usd(instTotal(s))}`;
+const instLine = (s, i) => `Parcela ${i.n}/${s.installments.length} — ${FMT.usd(i.valor)} — vence no ${turnLabel(i.due)} — ${INST_STATUS[i.status] || i.status}`;
+
+function renderNegocios(container, me) {
+  let sales = [], tenders = [], bids = [], fleet = [], ctx = { v: {}, pend: {} };
+  const got = new Set();
+  const un = [];
+  const wrap = (name, col, setter, ...q) => un.push(S.db.onCol(col, l => { setter(l); got.add(name); if (got.size >= 4) draw(); }, ...q));
+  wrap('s', 'sales', l => { sales = l; });
+  wrap('t', 'tenders', l => { tenders = l; });
+  wrap('b', 'bids', l => { bids = l; });
+  wrap('f', 'fleet', l => { fleet = l; }, 'countryId', me.countryId);
+  S.liveUnsub = () => un.forEach(u => u && u());
+  const reload = () => loadSellerCtx(me.countryId).then(c => { ctx = c; if (got.size >= 4) draw(); }).catch(() => {});
+  reload();
+  container.replaceChildren(h('p', { class: 'muted' }, 'Carregando…'));
+
+  const act = fn => async () => { try { await fn(); } catch (e) { console.error(e); toast(e.message || 'Falha. Tente de novo.'); } };
+  const btn = (label, fn, cls) => h('button', { type: 'button', class: cls || '', onclick: act(fn) }, label);
+
+  function tenderForm() {
+    const title = h('input', { type: 'text', maxlength: 120, placeholder: 'O que você quer comprar? (título)' });
+    const cat = h('select', {}, h('option', { value: '' }, '— tipo de equipamento —'), PROD_CATS.map(([c, l]) => h('option', { value: c }, l)));
+    const qty = h('input', { type: 'number', min: 1, step: 1, placeholder: 'Quantidade desejada' });
+    const max = h('input', { type: 'number', min: 0, step: 'any', placeholder: 'Orçamento máximo (US$, opcional)' });
+    const txt = h('textarea', { rows: 3, maxlength: 1500, placeholder: 'Requisitos, prazo, condições…' });
+    const msg = h('p', { class: 'error' });
+    return h('div', {}, title, cat, qty, max, txt, msg, btn('Publicar licitação', async () => {
+      if (!title.value.trim() || !cat.value || !(Number(qty.value) >= 1)) { msg.textContent = 'Preencha título, tipo e quantidade.'; return; }
+      await S.db.setDoc('tenders', `${me.countryId}_${Date.now().toString(36)}`, { buyerId: me.countryId, buyerName: me.countryName, title: title.value.trim(), cat: cat.value,
+        qty: Math.floor(Number(qty.value)), maxPrice: max.value === '' ? null : Number(max.value), text: txt.value.trim(), status: 'aberta', createdAt: Date.now() });
+      toast('Licitação publicada.');
+    }));
+  }
+  function bidForm(t) {
+    const picker = makeStockPicker(() => ({ fleet, ctx }), () => {}, t.cat, []);
+    const price = h('input', { type: 'number', min: 0, step: 'any', placeholder: 'Valor total da oferta (US$)' });
+    const par = h('input', { type: 'number', min: 1, max: 12, step: 1, value: 1, class: 'cell n' });
+    const jur = h('input', { type: 'number', min: 0, step: 'any', value: 0, class: 'cell n' });
+    const txt = h('textarea', { rows: 3, maxlength: 1500, placeholder: 'Descreva o que você oferece e por que é uma boa escolha…' });
+    const msg = h('p', { class: 'error' });
+    return h('details', { class: 'sent' }, h('summary', {}, 'Fazer uma oferta'), h('div', { class: 'inner' }, picker.el, price,
+      h('div', { class: 'row', style: 'gap:.8rem;flex-wrap:wrap;margin:.4rem 0' }, h('label', {}, 'Parcelas: ', par), h('label', {}, 'Juros por parcela (%): ', jur)), txt, msg,
+      btn('Enviar oferta', async () => {
+        const items = picker.get();
+        if (!items.length || !(Number(price.value) > 0)) { msg.textContent = 'Marque o que oferece e informe o valor.'; return; }
+        await S.db.setDoc('bids', `${t.id}_${me.countryId}_${Date.now().toString(36)}`, { tenderId: t.id, sellerId: me.countryId, sellerName: me.countryName, items,
+          price: Number(price.value), parcelas: Math.max(1, Math.min(12, Math.round(+par.value || 1))), juros: Math.max(0, +jur.value || 0), text: txt.value.trim(), status: 'ativa', createdAt: Date.now() });
+        toast('Oferta enviada.');
+      })));
+  }
+
+  function draw() {
+    const cur = S.currentTurn;
+    const incoming = sales.filter(s => s.buyerId === me.countryId && s.status === 'oferta');
+    const toPay = sales.filter(s => s.buyerId === me.countryId && s.status === 'confirmada');
+    const mine = sales.filter(s => s.sellerId === me.countryId).sort((a, b) => b.createdAt - a.createdAt);
+    const openT = tenders.filter(t => t.status === 'aberta' && t.buyerId !== me.countryId);
+    const myT = tenders.filter(t => t.buyerId === me.countryId).sort((a, b) => b.createdAt - a.createdAt);
+    container.replaceChildren(h('div', { class: 'card' },
+      h('h3', {}, 'Negócios'),
+      h('p', { class: 'muted' }, 'Vendas entre países e licitações. Para decretar uma venda, use uma ação externa do tipo "Decretar venda". O comprador aceita aqui, o ADM confirma e o equipamento muda de dono. O valor sai do orçamento do comprador e vai para o do vendedor quando cada parcela é paga.'),
+      h('h4', { class: 'part-title' }, 'Ofertas de compra para você'),
+      incoming.length ? incoming.map(s => h('article', { class: 'act' }, h('h5', {}, `${s.sellerName} quer vender para você`), saleItems(s), h('p', {}, saleTerms(s)),
+        h('div', { class: 'row', style: 'gap:.5rem' }, btn('Aceitar', async () => { await S.db.setDoc('sales', s.id, { status: 'aceita', decidedAt: Date.now() }); toast('Aceita. Agora o ADM precisa confirmar.'); }),
+          btn('Recusar', async () => { await S.db.setDoc('sales', s.id, { status: 'recusada', decidedAt: Date.now() }); }, 'danger'))))
+        : h('p', { class: 'muted' }, 'Nenhuma oferta pendente.'),
+      h('h4', { class: 'part-title' }, 'Parcelas que você deve pagar'),
+      toPay.length ? toPay.map(s => h('article', { class: 'act' }, h('h5', {}, `Compra de ${s.sellerName}`), saleItems(s),
+        (s.installments || []).map(i => h('div', { style: 'margin:.2rem 0' }, instLine(s, i), ' ',
+          i.status === 'pendente' && i.due <= cur ? [btn('Pagar', async () => { await payInstallment(s, i.n, 'paga'); toast('Pagamento confirmado.'); }), ' ',
+            btn('Calotar', async () => { if (confirm('Dar calote nesta parcela? O vendedor e o ADM serão avisados.')) await payInstallment(s, i.n, 'calote'); }, 'danger')] : null))))
+        : h('p', { class: 'muted' }, 'Nenhuma compra com parcelas.'),
+      h('h4', { class: 'part-title' }, 'Suas vendas'),
+      mine.length ? mine.map(s => h('article', { class: 'act' }, h('h5', {}, `Para ${s.buyerName} — ${SALE_STATUS[s.status] || s.status}`), saleItems(s), h('p', {}, saleTerms(s)),
+        s.status === 'confirmada' ? (s.installments || []).map(i => h('div', { style: 'margin:.15rem 0' }, instLine(s, i))) : null,
+        s.status === 'oferta' ? btn('Cancelar oferta', async () => { await S.db.setDoc('sales', s.id, { status: 'cancelada' }); reload(); }, 'danger') : null))
+        : h('p', { class: 'muted' }, 'Você ainda não decretou nenhuma venda.'),
+      h('h4', { class: 'part-title' }, 'Licitações abertas por outros países'),
+      openT.length ? openT.map(t => h('article', { class: 'act' }, h('h5', {}, `${t.title} — ${t.buyerName}`),
+        h('p', { class: 'muted' }, `${PROD_CAT_LABEL[t.cat]} · ${FMT.n(t.qty)} unidade(s)${t.maxPrice != null ? ` · orçamento máximo ${FMT.usd(t.maxPrice)}` : ''}`), h('p', { class: 'prewrap' }, t.text || ''), bidForm(t)))
+        : h('p', { class: 'muted' }, 'Nenhuma licitação aberta.'),
+      h('h4', { class: 'part-title' }, 'Suas licitações'),
+      myT.map(t => {
+        const tb = bids.filter(b => b.tenderId === t.id);
+        return h('article', { class: 'act' }, h('h5', {}, `${t.title} — ${t.status === 'aberta' ? 'aberta' : 'encerrada'}`),
+          h('p', { class: 'muted' }, `${PROD_CAT_LABEL[t.cat]} · ${FMT.n(t.qty)} unidade(s)`),
+          tb.length ? tb.map(b => h('div', { class: 'unid-bid', style: 'border-top:1px dashed #9bb0c4;padding:.4rem 0' }, h('b', {}, `Oferta de ${b.sellerName}`), saleItems(b),
+            h('p', {}, saleTerms(b)), b.text ? h('p', { class: 'prewrap' }, b.text) : null,
+            t.status === 'aberta' && b.status === 'ativa' ? btn('Aceitar esta oferta', async () => {
+              await S.db.setDoc('sales', `lic_${t.id}_${b.id}`, { turn: cur, sellerId: b.sellerId, sellerName: b.sellerName, buyerId: t.buyerId, buyerName: t.buyerName, cat: t.cat, items: b.items,
+                price: b.price, parcelas: b.parcelas, juros: b.juros, title: `Licitação: ${t.title}`, status: 'aceita', source: 'licitacao', tenderId: t.id, createdAt: Date.now() });
+              for (const o of tb) await S.db.setDoc('bids', o.id, { status: o.id === b.id ? 'aceita' : 'recusada' });
+              await S.db.setDoc('tenders', t.id, { status: 'fechada' });
+              toast('Oferta aceita. O ADM vai confirmar a venda.');
+            }) : h('span', { class: 'muted' }, b.status === 'aceita' ? 'Aceita' : b.status === 'recusada' ? 'Recusada' : '')))
+            : h('p', { class: 'muted' }, 'Ainda sem ofertas.'),
+          t.status === 'aberta' ? btn('Encerrar licitação', async () => { await S.db.setDoc('tenders', t.id, { status: 'fechada' }); }, 'danger') : null);
+      }),
+      h('details', { class: 'sent' }, h('summary', {}, 'Abrir uma licitação'), h('div', { class: 'inner' }, tenderForm()))));
+  }
+}
+
+/* ---------- ADM: aba Negócios ---------- */
+function adminNegocios() {
+  const area = h('div'); const un = [];
+  let sales = [], tenders = [];
+  const act = fn => async () => { try { await fn(); } catch (e) { console.error(e); toast(e.message || 'Falha.'); } };
+  const draw = () => {
+    const order = { aceita: 0, confirmada: 1, oferta: 2 };
+    const list = sales.slice().sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || b.createdAt - a.createdAt);
+    const waiting = list.filter(s => s.status === 'aceita').length, calotes = list.reduce((t, s) => t + (s.installments || []).filter(i => i.status === 'calote').length, 0);
+    area.replaceChildren(
+      h('p', { class: 'stats' }, `${list.length} venda(s) · ${waiting} aguardando sua confirmação${calotes ? ` · ⚠ ${calotes} calote(s)` : ''} · ${tenders.filter(t => t.status === 'aberta').length} licitação(ões) aberta(s). Turno atual: ${turnLabel(S.currentTurn)}.`),
+      list.length ? list.map(s => h('article', { class: 'act' + ((s.installments || []).some(i => i.status === 'calote') ? ' evt' : '') },
+        h('h5', {}, `${s.sellerName} → ${s.buyerName} — ${SALE_STATUS[s.status] || s.status}${s.source === 'licitacao' ? ' (licitação)' : ''}`),
+        saleItems(s), h('p', {}, saleTerms(s)),
+        s.status === 'confirmada' ? (s.installments || []).map(i => h('div', { style: 'margin:.15rem 0' }, instLine(s, i))) : null,
+        s.status === 'aceita' ? h('div', { class: 'row', style: 'gap:.5rem' },
+          h('button', { type: 'button', onclick: act(async () => { await confirmSale(s); toast('Venda confirmada: equipamento transferido e parcelas criadas.'); }) }, 'Confirmar venda'),
+          h('button', { type: 'button', class: 'danger', onclick: act(async () => { await S.db.setDoc('sales', s.id, { status: 'negada', decidedAt: Date.now() }); }) }, 'Negar')) : null))
+        : h('div', { class: 'notice' }, 'Nenhuma venda registrada ainda.'));
+  };
+  un.push(S.db.onCol('sales', l => { sales = l; draw(); }));
+  un.push(S.db.onCol('tenders', l => { tenders = l; draw(); }));
+  S.liveUnsub = () => un.forEach(u => u && u());
+  return h('div', { class: 'card' }, h('h3', {}, 'Negócios entre países'), area);
 }
 
 /* ---------- Início ---------- */
