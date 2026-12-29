@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Infantaria — Laboratórios Militares</title>
+<link rel="stylesheet" href="builders.css">
+<style>
+  h1.titulo{font-family:var(--display);font-weight:800;font-size:42px;margin:14px 0 6px;line-height:1.05}
+  .sub{color:var(--text-dim);font-size:13px;line-height:1.6;max-width:70ch;margin:0}
+  .layout{display:grid;grid-template-columns:1fr 340px;gap:24px;margin-top:28px;align-items:start}
+  .painel{background:var(--bg-panel);border:1px solid var(--line-strong);padding:20px;margin-bottom:18px}
+  .painel h3{font-family:var(--display);font-size:22px;margin:0 0 4px;letter-spacing:.02em}
+  .painel .passo{font-size:11px;letter-spacing:.12em;color:var(--accent)}
+  .painel .ajuda{font-size:12px;color:var(--text-dim);margin:0 0 14px;line-height:1.5}
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+  .card{background:#0d1316;border:1px solid var(--line);color:var(--text);padding:12px;text-align:left;font-family:var(--mono);cursor:pointer}
+  .card b{display:block;font-family:var(--display);font-size:20px;margin-bottom:4px}
+  .card span{font-size:11px;color:var(--text-dim);line-height:1.4;display:block}
+  .card:hover:not(:disabled){border-color:var(--accent-dim)}
+  .card.sel{border-color:var(--accent);background:#1a1a10}
+  .card:disabled{opacity:.4;cursor:not-allowed}
+  label.row{display:flex;align-items:center;gap:10px;padding:8px 6px;border-bottom:1px solid var(--line);font-size:13px;cursor:pointer}
+  label.row.lock{opacity:.45;cursor:not-allowed}
+  label.row .preco{margin-left:auto;color:var(--text-dim);font-size:12px;white-space:nowrap}
+  label.row .motivo{color:var(--accent-dim);font-size:11px}
+  input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
+  select,input[type=number],input[type=text],input[type=range]{font-family:var(--mono);font-size:13px}
+  select,input[type=number],input[type=text]{background:#0d1316;color:var(--text);border:1px solid var(--line-strong);padding:9px;width:100%}
+  .campo{margin-bottom:12px}
+  .campo>.rot{font-size:11px;letter-spacing:.1em;color:var(--text-dim);margin-bottom:5px;display:block}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  .lado{position:sticky;top:16px}
+  .linha{display:flex;justify-content:space-between;font-size:13px;padding:5px 0;border-bottom:1px dashed var(--line)}
+  .linha b{color:var(--accent)}
+  .btn{display:block;width:100%;background:var(--accent);color:#10161a;border:none;padding:13px;font-family:var(--mono);font-weight:600;font-size:14px;cursor:pointer;margin-top:12px}
+  .btn.sec{background:transparent;color:var(--text);border:1px solid var(--line-strong)}
+  .btn:hover{filter:brightness(1.1)}
+  .btn:disabled{opacity:.4;cursor:not-allowed}
+  .aviso{color:#ff8a5c;font-size:12px;margin-top:8px;min-height:16px}
+  .unid{border:1px solid var(--line);padding:10px;margin-top:8px;font-size:12px;background:#0d1316}
+  .unid b{color:var(--accent)}
+  .unid button{float:right;background:none;border:1px solid var(--line-strong);color:var(--text-dim);cursor:pointer;font-family:var(--mono);font-size:11px;padding:3px 8px}
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
+  .modal.on{display:flex}
+  .modal .caixa{background:var(--bg-panel);border:1px solid var(--accent);padding:28px;max-width:440px;width:100%}
+  .modal h3{font-family:var(--display);font-size:26px;margin:0 0 8px}
+  table{width:100%;border-collapse:collapse;font-size:12px;margin:8px 0 16px}
+  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
+  th{color:var(--text-dim);font-weight:500;letter-spacing:.08em;font-size:11px}
+  td.n,th.n{text-align:right}
+  #resumo{display:none}
+  .resumo-box{background:var(--bg);padding:24px;border:1px solid var(--line-strong)}
+  .resumo-box h2{font-family:var(--display);font-size:32px;margin:0 0 4px}
+  .resumo-box h4{font-family:var(--display);font-size:20px;margin:22px 0 4px;color:var(--accent)}
+  .grande{display:flex;gap:28px;flex-wrap:wrap;margin:16px 0}
+  .grande div{font-size:11px;color:var(--text-dim);letter-spacing:.1em}
+  .grande strong{display:block;font-family:var(--display);font-size:30px;color:var(--text);letter-spacing:0}
+  .ul{margin:4px 0 0;padding-left:18px;font-size:12px;color:var(--text-dim);line-height:1.6}
+  @media (max-width:860px){.layout{grid-template-columns:1fr}.lado{position:static}h1.titulo{font-size:34px}}
+</style>
+</head>
+<body>
+<div class="frame">
+  <a class="back-link" href="index.html" id="voltar">&larr; Voltar</a>
+  <div class="tag" style="margin-top:28px">TERRA&nbsp;&middot;&nbsp;INFANTARIA</div>
+  <h1 class="titulo">Forças de Infantaria</h1>
+
+  <div id="montagem">
+    <p class="sub">Monte seus soldados esquadra por esquadra: escolha a <b>qualidade</b> (Conscrito, Regular, Mercenário ou Operador), a <b>classe</b> (Assalto, Médico, etc.) e o equipamento. Clique em <b>Enviar</b> e repita quantas vezes quiser. Quando terminar, clique em <b>Finalizar Forças Armadas</b> para ver o exército completo. Valores em dólares.</p>
+
+    <div class="painel" style="margin-top:22px">
+      <div class="campo" style="margin:0">
+        <span class="rot">NÍVEL TECNOLÓGICO: <b id="tecVal" style="color:var(--accent)">40</b></span>
+        <input type="range" id="tec" min="10" max="100" value="40" oninput="setTec(this.value)">
+        <p class="ajuda" style="margin:6px 0 0">O nível 40 é o ponto de partida (preços da tabela). Acima disso, itens modernos destravam, mas tudo fica mais caro. Abaixo, fica mais barato.</p>
+      </div>
+    </div>
+
+    <div class="layout">
+      <div>
+        <div class="painel"><div class="passo">PASSO 1</div><h3>Qualidade do soldado</h3>
+          <p class="ajuda">Define quanto treino e que equipamento o soldado pode receber.</p>
+          <div class="cards" id="cQual"></div></div>
+
+        <div class="painel"><div class="passo">PASSO 2</div><h3>Classe</h3>
+          <p class="ajuda">A função do soldado no combate. Cada classe só pode usar certas armas.</p>
+          <div class="cards" id="cClasse"></div></div>
+
+        <div class="painel"><div class="passo">PASSO 3</div><h3>Quantidade</h3>
+          <div class="campo"><span class="rot">NOME DA ESQUADRA (OPCIONAL)</span><input type="text" id="nome" placeholder="Ex.: 1ª Divisão de Infantaria" oninput="form.nome=this.value"></div>
+          <div class="campo" style="margin:0"><span class="rot">NÚMERO DE SOLDADOS</span><input type="number" id="qtd" min="1" value="1000" oninput="setQtd(this.value)"></div></div>
+
+        <div class="painel"><div class="passo">PASSO 4</div><h3>Armas</h3>
+          <div class="campo"><span class="rot">ARMA PRINCIPAL</span><select id="selPrinc" onchange="form.principal=this.value;atualiza()"></select></div>
+          <div class="campo" style="margin:0"><span class="rot">ARMA RESERVA (PISTOLA / REVÓLVER)</span><select id="selSec" onchange="form.sec=this.value;atualiza()"></select></div></div>
+
+        <div class="painel"><div class="passo">PASSO 5</div><h3>Armamento de suporte</h3>
+          <p class="ajuda">Marque o que cada soldado carrega.</p><div id="lSup"></div></div>
+
+        <div class="painel"><div class="passo">PASSO 6</div><h3>Equipamento</h3>
+          <div class="campo"><span class="rot">CAPACETE</span><select id="selCap" onchange="form.cap=this.value;atualiza()"></select></div>
+          <div class="campo"><span class="rot">UNIFORME</span><select id="selUni" onchange="form.uni=this.value;atualiza()"></select></div>
+          <div id="lEq"></div></div>
+      </div>
+
+      <div class="lado">
+        <div class="painel">
+          <h3>Esta esquadra</h3>
+          <div class="linha"><span>Qualidade</span><b id="pQual"></b></div>
+          <div class="linha"><span>Classe</span><b id="pClasse"></b></div>
+          <div class="linha"><span>Soldados</span><b id="pQtd"></b></div>
+          <div class="linha"><span>Treinamento / soldado</span><b id="pTreino"></b></div>
+          <div class="linha"><span>Equipamento / soldado</span><b id="pEquip"></b></div>
+          <div class="linha"><span>Custo por soldado</span><b id="pSold"></b></div>
+          <div class="linha" style="border:none"><span>CUSTO TOTAL</span><b id="pTotal" style="font-size:17px"></b></div>
+          <button class="btn" onclick="enviar()">ENVIAR ESQUADRA</button>
+          <div class="aviso" id="aviso"></div>
+        </div>
+        <div class="painel">
+          <h3>Forças enviadas</h3>
+          <div id="lista"><p class="ajuda">Nada enviado ainda.</p></div>
+          <div class="linha" style="margin-top:10px"><span>Total de soldados</span><b id="tSold">0</b></div>
+          <div class="linha" style="border:none"><span>Custo total</span><b id="tCusto">US$ 0</b></div>
+          <button class="btn sec" id="btnFin" onclick="finalizar()" disabled>Finalizar Forças Armadas</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="resumo">
+    <div id="captura" class="resumo-box"></div>
+    <div style="max-width:420px;margin-top:6px">
+      <button class="btn" onclick="baixarPNG()">BAIXAR COMO IMAGEM (PNG)</button>
+      <button class="btn sec" onclick="voltarMontar()">&larr; Voltar e adicionar mais divisões</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="modal"><div class="caixa">
+  <div class="tag">ESQUADRA ENVIADA</div>
+  <h3>O que deseja fazer agora?</h3>
+  <p class="ajuda" id="modalTxt"></p>
+  <button class="btn" onclick="fechaModal()">ADICIONAR MAIS DIVISÕES</button>
+  <button class="btn sec" onclick="fechaModal();finalizar()">FINALIZAR FORÇAS ARMADAS</button>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script>
+/* ---------- DADOS (preços em US$, base da tabela do War 1992) ---------- */
+const QUAL = [
+  {id:'C', nome:'Conscrito', treino:500,   desc:'Serviço obrigatório. Equipamento básico, pouco treino.'},
+  {id:'R', nome:'Regular',   treino:3000,  desc:'Soldado profissional. Acesso a equipamento moderno.'},
+  {id:'M', nome:'Mercenário',treino:12000, desc:'Legião Estrangeira, Blackwater, Wagner. Caro e bem equipado.'},
+  {id:'O', nome:'Operador',  treino:30000, desc:'Forças especiais. O melhor treino e equipamento.'}
+];
+const CLASSES = [
+  {id:'ASS', nome:'Assalto',     desc:'Linha de frente. Fuzis e granadas.', q:'CRMO', armas:['fuzil','rifle_batalha','smg','lanca_granada']},
+  {id:'MED', nome:'Médico',      desc:'Salva vidas. Leva kit médico.',       q:'CRMO', armas:['smg','fuzil','pistola'], obrig:['kit_medico','bandagem']},
+  {id:'SUP', nome:'Suporte',     desc:'Fogo de supressão e apoio.',          q:'CRMO', armas:['mg_leve','saw','lanca_granada','lanca_chamas']},
+  {id:'ATI', nome:'Atirador',    desc:'Tiro de precisão a longa distância.', q:'CRMO', armas:['rifle_longo','rifle_am','rifle_batalha'], obrig:['mira']},
+  {id:'ENG', nome:'Engenheiro',  desc:'Minas, explosivos e demolição.',      q:'CRMO', armas:['smg','fuzil','lanca_chamas'], obrig:['demolicao']},
+  {id:'AT',  nome:'Antitanque',  desc:'Destrói blindados.',                  q:'CRMO', armas:['lanca_foguete','recoiless','rifle_am','fuzil']},
+  {id:'AA',  nome:'Antiaéreo',   desc:'Derruba aviões e helicópteros.',      q:'CRMO', armas:['fuzil','smg']},
+  {id:'MER', nome:'Mergulhador', desc:'Operações subaquáticas e anfíbias.',  q:'RMO',  armas:['smg','fuzil','pistola'], obrig:['mergulho','scuba']}
+];
+/* q = qualidades permitidas; tecMin = nível tecnológico mínimo; classes = só aparece para essas classes */
+const ARMAS = {
+  revolver:{nome:'Revólver',custo:400,q:'CRMO'}, pistola:{nome:'Pistola',custo:600,q:'CRMO'},
+  smg:{nome:'Submetralhadora',custo:750,q:'CRMO'}, fuzil:{nome:'Fuzil de assalto',custo:1500,q:'CRMO'},
+  rifle_batalha:{nome:'Rifle de batalha',custo:1200,q:'CRMO'}, rifle_longo:{nome:'Rifle de longo alcance',custo:2800,q:'CRMO'},
+  lanca_granada:{nome:'Lança-granada',custo:1800,q:'CRMO'}, lanca_foguete:{nome:'Lança-foguete',custo:6000,q:'CRMO'},
+  recoiless:{nome:'Rifle recoiless',custo:8000,q:'CRMO'}, lanca_chamas:{nome:'Lança-chamas',custo:4000,q:'CRMO'},
+  mg_leve:{nome:'Metralhadora leve',custo:3200,q:'CRMO'}, saw:{nome:'SAW',custo:4200,q:'RMO',tecMin:35},
+  rifle_am:{nome:'Rifle antimaterial (.50)',custo:9000,q:'MO',tecMin:30}
+};
+const SUPORTE = [
+  {id:'baioneta',nome:'Baioneta',custo:15,q:'CRMO'}, {id:'faca',nome:'Faca',custo:10,q:'CRMO'},
+  {id:'granada',nome:'Granada',custo:20,q:'CRMO'}, {id:'fumaca',nome:'Granada de fumaça',custo:20,q:'CRMO'},
+  {id:'mina',nome:'Mina terrestre',custo:30,q:'CRMO'},
+  {id:'demolicao',nome:'Kit de demolição',custo:500,q:'CRMO',classes:['ENG']},
+  {id:'manpad',nome:'MANPAD (míssil antiaéreo portátil)',custo:50000,q:'CRMO',tecMin:30,classes:['AA']},
+  {id:'atgm',nome:'ATGM (míssil antitanque)',custo:50000,q:'CRMO',tecMin:30,classes:['AT']}
+];
+const CAPACETES = [{id:'metal',nome:'Capacete de metal',custo:200,q:'CRMO'},{id:'kevlar',nome:'Capacete de Kevlar',custo:600,q:'CRMO',tecMin:30}];
+const UNIFORMES = [{id:'camuflado',nome:'Uniforme camuflado',custo:150,q:'CRMO'},{id:'aclim',nome:'Uniforme aclimatizado',custo:300,q:'RMO'}];
+const EQUIP = [
+  {id:'bandagem',nome:'Bandagem',custo:80,q:'CRMO'},
+  {id:'kit_medico',nome:'Kit médico',custo:8000,q:'CRMO',classes:['MED']},
+  {id:'radio',nome:'Rádio',custo:480,q:'CRMO'},
+  {id:'gps',nome:'GPS',custo:750,q:'RMO'},
+  {id:'colete',nome:'Colete balístico',custo:1000,q:'RMO'},
+  {id:'mira',nome:'Mira óptica',custo:500,q:'CRMO'},
+  {id:'silenciador',nome:'Silenciador',custo:300,q:'MO'},
+  {id:'nvg',nome:'Visão noturna',custo:6000,q:'RMO',tecMin:30},
+  {id:'termica',nome:'Visão térmica',custo:7500,q:'RMO',tecMin:55},
+  {id:'mascara',nome:'Máscara de gás',custo:100,q:'CRMO'},
+  {id:'mergulho',nome:'Roupa de mergulho',custo:2500,q:'RMO',classes:['MER']},
+  {id:'scuba',nome:'Equipamento de respiração (scuba)',custo:1800,q:'RMO',classes:['MER']}
+];
+/* kit de demolição fica na lista de suporte; para o código tratar tudo igual juntamos os itens marcáveis */
+const MARCAVEIS = SUPORTE.concat(EQUIP);
+const POR_ID = {}; MARCAVEIS.concat(CAPACETES,UNIFORMES).forEach(i=>POR_ID[i.id]=i);
+Object.keys(ARMAS).forEach(k=>{ARMAS[k].id=k});
+
+/* ---------- ESTADO ---------- */
+let tec = 40;
+let form = {q:'C', classe:'ASS', nome:'', qtd:1000, principal:'', sec:'', cap:'', uni:'', chk:{}};
+let forca = [];
+try{ const s=localStorage.getItem('forcaInfantaria'); if(s) forca=JSON.parse(s)||[]; }catch(e){}
+
+const Q = ()=>QUAL.find(x=>x.id===form.q);
+const C = ()=>CLASSES.find(x=>x.id===form.classe);
+const mult = ()=>1+(tec-40)/100*0.6;
+const fmt = n=>Math.round(n).toLocaleString('pt-BR');
+const usd = n=>'US$ '+fmt(n);
+const nomeQuals = s=>s.split('').map(l=>QUAL.find(x=>x.id===l).nome).join(', ');
+
+function bloqueio(item){
+  if(item.q && item.q.indexOf(form.q)<0) return 'indisponível para '+Q().nome;
+  if(item.tecMin && tec<item.tecMin) return 'requer nível tec. '+item.tecMin;
+  return null;
+}
+function visivel(item){ return !item.classes || item.classes.indexOf(form.classe)>=0; }
+function obrigatorio(id){ return (C().obrig||[]).indexOf(id)>=0; }
+
+/* corrige escolhas que deixaram de fazer sentido */
+function sanear(){
+  if(C().q.indexOf(form.q)<0) form.classe='ASS';
+  const ok = C().armas.filter(a=>!bloqueio(ARMAS[a]));
+  if(ok.indexOf(form.principal)<0) form.principal = ok[0]||'';
+  if(form.sec && (bloqueio(ARMAS[form.sec]))) form.sec='';
+  if(form.cap && bloqueio(POR_ID[form.cap])) form.cap='';
+  if(form.uni && bloqueio(POR_ID[form.uni])) form.uni='';
+  MARCAVEIS.forEach(i=>{
+    if(!visivel(i)||bloqueio(i)) form.chk[i.id]=false;
+    else if(obrigatorio(i.id)) form.chk[i.id]=true;
+  });
+}
+
+/* ---------- CÁLCULO ---------- */
+function itensAtuais(){
+  const m=mult(), lista=[];
+  const add=(o,rotulo)=>lista.push({id:o.id,nome:o.nome,custo:o.custo*m,grupo:rotulo});
+  if(form.principal) add(ARMAS[form.principal],'Arma principal');
+  if(form.sec) add(ARMAS[form.sec],'Arma reserva');
+  SUPORTE.forEach(i=>{ if(form.chk[i.id]) add(i,'Suporte'); });
+  if(form.cap) add(POR_ID[form.cap],'Equipamento');
+  if(form.uni) add(POR_ID[form.uni],'Equipamento');
+  EQUIP.forEach(i=>{ if(form.chk[i.id]) add(i,'Equipamento'); });
+  return lista;
+}
+function calc(){
+  const itens=itensAtuais(), equip=itens.reduce((s,i)=>s+i.custo,0), treino=Q().treino*m_t();
+  return {itens, equip, treino, soldado:equip+treino, total:(equip+treino)*Math.max(0,form.qtd||0)};
+}
+function m_t(){ return 1; }
+
+/* ---------- INTERFACE ---------- */
+function setTec(v){ tec=+v; document.getElementById('tecVal').textContent=tec; atualiza(); }
+function setQtd(v){ form.qtd=Math.max(0,Math.floor(+v||0)); painel(); }
+function escolheQual(id){ form.q=id; atualiza(); }
+function escolheClasse(id){
+  form.classe=id; form.principal=''; form.sec=''; form.chk={};
+  atualiza();
+}
+function marca(id,v){ form.chk[id]=v; atualiza(); }
+
+function opcoes(sel, lista, atual, vazio){
+  let h = vazio!==undefined ? '<option value="">'+vazio+'</option>' : '';
+  lista.forEach(o=>{
+    const b=bloqueio(o);
+    h+='<option value="'+o.id+'"'+(b?' disabled':'')+(o.id===atual?' selected':'')+'>'+o.nome+' — '+usd(o.custo*mult())+(b?'  🔒 '+b:'')+'</option>';
+  });
+  document.getElementById(sel).innerHTML=h;
+}
+function linhasCheck(lista){
+  return lista.filter(visivel).map(i=>{
+    const b=bloqueio(i), ob=obrigatorio(i.id), on=!!form.chk[i.id];
+    return '<label class="row'+(b?' lock':'')+'"><input type="checkbox" '+(on?'checked ':'')+((b||ob)?'disabled ':'')+'onchange="marca(\''+i.id+'\',this.checked)">'+
+      '<span>'+i.nome+(ob?' <span class="motivo">(obrigatório para '+C().nome+')</span>':'')+(b?' <span class="motivo">🔒 '+b+'</span>':'')+'</span>'+
+      '<span class="preco">'+usd(i.custo*mult())+'</span></label>';
+  }).join('');
+}
+
+function atualiza(){
+  sanear();
+  document.getElementById('cQual').innerHTML=QUAL.map(q=>
+    '<button class="card'+(q.id===form.q?' sel':'')+'" onclick="escolheQual(\''+q.id+'\')"><b>'+q.nome+'</b><span>'+q.desc+'</span><span style="margin-top:6px;color:var(--accent)">treino '+usd(q.treino)+'</span></button>').join('');
+  document.getElementById('cClasse').innerHTML=CLASSES.map(c=>{
+    const lock=c.q.indexOf(form.q)<0;
+    return '<button class="card'+(c.id===form.classe?' sel':'')+'" '+(lock?'disabled ':'')+'onclick="escolheClasse(\''+c.id+'\')"><b>'+c.nome+'</b><span>'+c.desc+'</span>'+(lock?'<span style="color:var(--accent-dim);margin-top:6px">🔒 não disponível para '+Q().nome+'</span>':'')+'</button>';
+  }).join('');
+  opcoes('selPrinc', C().armas.map(a=>ARMAS[a]), form.principal);
+  opcoes('selSec', ['revolver','pistola'].map(a=>ARMAS[a]), form.sec, 'Nenhuma');
+  document.getElementById('lSup').innerHTML=linhasCheck(SUPORTE);
+  opcoes('selCap', CAPACETES, form.cap, 'Nenhum');
+  opcoes('selUni', UNIFORMES, form.uni, 'Nenhum');
+  document.getElementById('lEq').innerHTML=linhasCheck(EQUIP);
+  painel();
+}
+function painel(){
+  const c=calc(), set=(id,t)=>document.getElementById(id).textContent=t;
+  set('pQual',Q().nome); set('pClasse',C().nome); set('pQtd',fmt(form.qtd||0));
+  set('pTreino',usd(c.treino)); set('pEquip',usd(c.equip)); set('pSold',usd(c.soldado)); set('pTotal',usd(c.total));
+  lista();
+}
+function lista(){
+  const el=document.getElementById('lista');
+  if(!forca.length) el.innerHTML='<p class="ajuda">Nada enviado ainda.</p>';
+  else el.innerHTML=forca.map((u,i)=>'<div class="unid"><button onclick="remover('+i+')">remover</button><b>'+(u.nome||u.classe+' '+u.qual)+'</b><br>'+u.classe+' · '+u.qual+'<br>'+fmt(u.qtd)+' soldados · '+usd(u.total)+'</div>').join('');
+  document.getElementById('tSold').textContent=fmt(forca.reduce((s,u)=>s+u.qtd,0));
+  document.getElementById('tCusto').textContent=usd(forca.reduce((s,u)=>s+u.total,0));
+  document.getElementById('btnFin').disabled=!forca.length;
+  try{localStorage.setItem('forcaInfantaria',JSON.stringify(forca));}catch(e){}
+}
+function remover(i){ forca.splice(i,1); lista(); }
+
+function enviar(){
+  const av=document.getElementById('aviso'); av.textContent='';
+  if(!form.qtd||form.qtd<1){ av.textContent='Coloque pelo menos 1 soldado.'; return; }
+  if(!form.principal){ av.textContent='Escolha uma arma principal.'; return; }
+  const c=calc();
+  forca.push({qual:Q().nome, qid:form.q, classe:C().nome, nome:form.nome.trim(), qtd:form.qtd,
+    itens:c.itens, treino:c.treino, soldado:c.soldado, total:c.total, tec:tec});
+  lista();
+  document.getElementById('modalTxt').textContent=(form.nome.trim()||C().nome+' '+Q().nome)+': '+fmt(form.qtd)+' soldados enviados.';
+  document.getElementById('modal').classList.add('on');
+}
+function fechaModal(){
+  document.getElementById('modal').classList.remove('on');
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+/* ---------- RESUMO FINAL ---------- */
+function agrupa(chave){
+  const m={}; forca.forEach(u=>{ const k=u[chave]; m[k]=m[k]||{qtd:0,total:0}; m[k].qtd+=u.qtd; m[k].total+=u.total; }); return m;
+}
+function finalizar(){
+  if(!forca.length) return;
+  const totS=forca.reduce((s,u)=>s+u.qtd,0), totC=forca.reduce((s,u)=>s+u.total,0);
+  const tabela=(m,cab)=>'<table><tr><th>'+cab+'</th><th class="n">SOLDADOS</th><th class="n">CUSTO</th></tr>'+
+    Object.keys(m).map(k=>'<tr><td>'+k+'</td><td class="n">'+fmt(m[k].qtd)+'</td><td class="n">'+usd(m[k].total)+'</td></tr>').join('')+'</table>';
+  const eq={};
+  forca.forEach(u=>u.itens.forEach(i=>{ const k=i.nome; eq[k]=eq[k]||{qtd:0,total:0}; eq[k].qtd+=u.qtd; eq[k].total+=u.qtd*i.custo; }));
+  let h='<div class="tag">LABORATÓRIOS MILITARES · INFANTARIA</div><h2>Forças Armadas — Resumo</h2>'+
+   '<div class="grande"><div>SOLDADOS<strong>'+fmt(totS)+'</strong></div><div>CUSTO TOTAL<strong>'+usd(totC)+'</strong></div><div>CUSTO MÉDIO / SOLDADO<strong>'+usd(totC/totS)+'</strong></div></div>'+
+   '<h4>Por qualidade</h4>'+tabela(agrupa('qual'),'QUALIDADE')+
+   '<h4>Por classe</h4>'+tabela(agrupa('classe'),'CLASSE')+
+   '<h4>Divisões</h4>';
+  forca.forEach(u=>{
+    const grupos={};
+    u.itens.forEach(i=>{(grupos[i.grupo]=grupos[i.grupo]||[]).push(i.nome);});
+    h+='<div class="unid" style="font-size:12px;padding:14px"><b style="font-size:15px">'+(u.nome||(u.classe+' '+u.qual))+'</b><br>'+
+      'Classe: <b>'+u.classe+'</b> · Qualidade: <b>'+u.qual+'</b> · '+fmt(u.qtd)+' soldados<br>'+
+      '<ul class="ul">'+Object.keys(grupos).map(g=>'<li><span style="color:var(--text)">'+g+':</span> '+grupos[g].join(', ')+'</li>').join('')+'</ul>'+
+      '<div style="margin-top:8px">Custo por soldado (com treino): '+usd(u.soldado)+' · Total: <b>'+usd(u.total)+'</b></div></div>';
+  });
+  h+='<h4>Equipamento total necessário</h4><table><tr><th>ITEM</th><th class="n">QUANTIDADE</th><th class="n">CUSTO</th></tr>'+
+    Object.keys(eq).map(k=>'<tr><td>'+k+'</td><td class="n">'+fmt(eq[k].qtd)+'</td><td class="n">'+usd(eq[k].total)+'</td></tr>').join('')+'</table>';
+  document.getElementById('captura').innerHTML=h;
+  document.getElementById('montagem').style.display='none';
+  document.getElementById('resumo').style.display='block';
+  window.scrollTo(0,0);
+}
+function voltarMontar(){
+  document.getElementById('resumo').style.display='none';
+  document.getElementById('montagem').style.display='block';
+  window.scrollTo(0,0);
+}
+function baixarPNG(){
+  if(typeof html2canvas==='undefined'){ alert('Não foi possível carregar o gerador de imagem. Verifique sua internet e tente de novo.'); return; }
+  html2canvas(document.getElementById('captura'),{backgroundColor:'#0a0d0f',scale:2}).then(cv=>{
+    const a=document.createElement('a'); a.download='forcas-armadas.png'; a.href=cv.toDataURL('image/png'); a.click();
+  });
+}
+atualiza();
+</script>
+
+<script>
+/* ===== MODO INCORPORADO (Painel de Países): ?embed=1&tec=NN ===== */
+(function(){
+  var P=new URLSearchParams(location.search); if(!P.get('embed')) return;
+  window.EMBED=true;
+  var st=document.createElement('style'); st.textContent='#voltar{display:none!important}'; document.head.appendChild(st);
+  var tec0=Math.max(10,Math.min(100,Number(P.get('tec'))||40));
+  var r=document.getElementById('tec'); r.value=tec0; setTec(tec0); r.disabled=true;
+  var q=document.getElementById('qtd'); q.closest('.campo').style.display='none'; form.qtd=1; atualiza();
+  document.querySelector('#montagem .sub').innerHTML='Monte o <b>modelo de esquadra</b> (qualidade, classe e equipamento de <b>cada soldado</b>) e salve como projeto. A quantidade de soldados você escolhe depois, ao mandar produzir.';
+  document.getElementById('btnFin').style.display='none';
+  document.querySelector('.layout .lado .painel:nth-child(2)').style.display='none';
+  document.querySelector('button.btn[onclick="enviar()"]').textContent='SALVAR COMO PROJETO';
+  window.enviar=function(){
+    var av=document.getElementById('aviso'); av.textContent='';
+    if(!form.principal){ av.textContent='Escolha uma arma principal.'; return; }
+    var nome=(form.nome||'').trim();
+    if(!nome){ av.textContent='Dê um nome à esquadra (Passo 3).'; return; }
+    var c=calc(), grupos={}; c.itens.forEach(function(i){(grupos[i.grupo]=grupos[i.grupo]||[]).push(i.nome);});
+    var key={C:'ex_conscr',R:'ex_reg',M:'ex_merc',O:'ex_oper'}[form.q];
+    var sections=Object.keys(grupos).map(function(g){return {t:g.toUpperCase(),rows:[],items:grupos[g]};});
+    parent.postMessage({type:'projeto',cat:'inf',key:key,modelo:C().nome+' '+Q().nome,nome:nome,custo:Math.round(c.equip),tec:tec,
+      extra:{qualidade:Q().nome,classe:C().nome,treino:Math.round(c.treino)},
+      ficha:{head:{nome:nome,sub:C().nome+' · '+Q().nome},stats:[[usd(c.soldado),'CUSTO POR SOLDADO'],[usd(c.equip),'EQUIPAMENTO'],[usd(c.treino),'TREINAMENTO']],sections:sections}},'*');
+    av.style.color='#8fd18f'; av.textContent='Projeto salvo ✔ (pode fechar esta janela)';
+  };
+})();
+</script>
+</body>
+</html>

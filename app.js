@@ -6,7 +6,7 @@
    ===================================================================== */
 
 /* ---------- Configuração do jogo ---------- */
-const APP_VERSION = '14 (imagens e guerras com eventos)';
+const APP_VERSION = '15 (projetos próprios, frota com ficha e capacidade de produção)';
 const MAX_TURNS = 25;
 const N_INTERNAS = 10;
 const N_EXTERNAS = 5;
@@ -691,7 +691,7 @@ function viewGame() {
       S.viewTurn === S.currentTurn ? h('span', { class: 'badge' }, 'Turno atual') : h('span', { class: 'badge off' }, 'Turno encerrado'));
   }
   function drawTabs() {
-    const items = [['acoes', '1 · Ações'], ['producoes', '2 · Produções'], ['noticias', '3 · Notícias'], ['guerras', '4 · Guerras']];
+    const items = [['acoes', '1 · Ações'], ['producoes', '2 · Produções'], ['projetos', '3 · Projetos'], ['noticias', '4 · Notícias'], ['guerras', '5 · Guerras']];
     tabs.replaceChildren(...items.map(([k, label]) => h('button', {
       type: 'button', class: S.section === k ? 'active' : '',
       onclick: () => { S.section = k; drawTabs(); drawContent(); }
@@ -701,6 +701,7 @@ function viewGame() {
     cleanupLive();
     if (S.section === 'acoes') renderAcoes(content, me);
     else if (S.section === 'producoes') renderProducoes(content, me);
+    else if (S.section === 'projetos') renderProjetos(content, me);
     else if (S.section === 'noticias') renderTexto(content, 'news', 'Notícias', 'Nenhuma notícia publicada neste turno ainda.');
     else renderGuerras(content);
   }
@@ -753,6 +754,21 @@ function buildForm(me, turn, redraw) {
   let draft = {};
   try { draft = JSON.parse(localStorage.getItem(key)) || {}; } catch { draft = {}; }
   const refs = { internal: [], external: [] };
+  const capUpdaters = [], fleetRedraw = [];
+  let fleetMine = [], capInfo = null;
+  const refreshCaps = () => capUpdaters.forEach(f => f());
+  const itemMeta = k => {
+    if (k.startsWith('dz:')) { const f = fleetMine.find(x => x.id === k.slice(3)); return f ? { label: f.name, base: f.key } : { label: k, base: k }; }
+    return { label: PROD_LABEL[k] || k, base: k };
+  };
+  const draftByCat = () => {
+    const t = {};
+    refs.internal.forEach(r => { const a = r.get(); if (a.kind === 'prod' && a.cat) (a.items || []).forEach(it => { t[a.cat] = (t[a.cat] || 0) + (Number(it.qty) || 0) * capPts(itemBase(it)); }); });
+    return t;
+  };
+  const unF = S.db.onCol('fleet', l => { fleetMine = l; fleetRedraw.forEach(f => f()); }, 'countryId', me.countryId);
+  S.liveUnsub = unF;
+  capUsage(me.countryId).then(ci => { capInfo = ci; refreshCaps(); }).catch(() => {});
   const status = h('span', { class: 'status' }, 'Seu rascunho é salvo automaticamente neste navegador.');
   const msg = h('p', { class: 'error', role: 'alert' });
   let timer;
@@ -762,6 +778,7 @@ function buildForm(me, turn, redraw) {
     external: refs.external.map(r => r.get())
   });
   const saveDraft = () => {
+    refreshCaps();
     clearTimeout(timer);
     timer = setTimeout(() => {
       try { localStorage.setItem(key, JSON.stringify(collect())); status.textContent = 'Rascunho salvo neste navegador.'; } catch { /* sem espaço */ }
@@ -797,25 +814,44 @@ function buildForm(me, turn, redraw) {
       h('option', { value: '' }, '— escolha a categoria —'), PROD_CATS.map(([c, l]) => h('option', { value: c }, l)));
     catSel.value = cat;
     const list = h('div', { class: 'prodlist' });
-    const prodBox = kind === 'internal' ? h('div', { class: 'prodbox' }, catSel, list) : null;
+    const capLine = h('p', { class: 'muted', style: 'margin:.4rem 0;font-size:.85rem' });
+    const prodBox = kind === 'internal' ? h('div', { class: 'prodbox' }, catSel, list, capLine) : null;
     if (prodBox) prodBox.hidden = !isProd;
     function drawList() {
       const C = PROD_CATS.find(z => z[0] === cat);
       if (!C) { list.replaceChildren(); return; }
-      list.replaceChildren(h('p', { class: 'muted', style: 'margin:.2rem 0' }, 'Marque o que está produzindo e a quantidade:'),
-        C[2].map(([k, l]) => {
-          const chk = h('input', { type: 'checkbox', 'aria-label': l }); chk.checked = k in items;
-          const q = h('input', { type: 'number', min: 1, step: 1, class: 'cell n', placeholder: 'Qtd', 'aria-label': `Quantidade de ${l}` });
-          q.value = items[k] || ''; q.disabled = !chk.checked;
-          chk.addEventListener('change', () => {
-            if (chk.checked) { items[k] = items[k] || 1; q.value = items[k]; q.disabled = false; }
-            else { delete items[k]; q.value = ''; q.disabled = true; }
-            saveDraft();
-          });
-          q.addEventListener('input', () => { items[k] = Math.max(0, Math.floor(Number(q.value) || 0)); saveDraft(); });
-          return h('label', { class: 'prodrow' }, chk, h('span', {}, l), q);
-        }));
+      const row = (k, l, extra) => {
+        const chk = h('input', { type: 'checkbox', 'aria-label': l }); chk.checked = k in items;
+        const q = h('input', { type: 'number', min: 1, step: 1, class: 'cell n', placeholder: 'Qtd', 'aria-label': `Quantidade de ${l}` });
+        q.value = items[k] || ''; q.disabled = !chk.checked;
+        chk.addEventListener('change', () => {
+          if (chk.checked) { items[k] = items[k] || 1; q.value = items[k]; q.disabled = false; }
+          else { delete items[k]; q.value = ''; q.disabled = true; }
+          saveDraft();
+        });
+        q.addEventListener('input', () => { items[k] = Math.max(0, Math.floor(Number(q.value) || 0)); saveDraft(); });
+        return h('label', { class: 'prodrow' }, chk, h('span', {}, l, extra ? h('small', { class: 'muted' }, ' ' + extra) : null), q);
+      };
+      const mine = fleetMine.filter(f => f.cat === cat).sort((x, y) => collator.compare(x.name, y.name));
+      list.replaceChildren(
+        C[2].length ? h('p', { class: 'muted', style: 'margin:.2rem 0' }, 'Marque o que está produzindo e a quantidade:') : null,
+        C[2].map(([k, l]) => row(k, l)),
+        mine.length ? h('p', { class: 'muted', style: 'margin:.5rem 0 .2rem' }, h('b', {}, 'Seus projetos (com nome e ficha):')) : null,
+        mine.map(f => row('dz:' + f.id, '★ ' + f.name, `(${TYPE_LABEL[f.key] || f.key} · US$ ${FMT.n(f.cost)} por unidade)`)),
+        !C[2].length && !mine.length ? h('p', { class: 'notice' }, 'Você ainda não tem esquadras de infantaria. Crie uma na aba "3 · Projetos".') : null);
+      updCap();
     }
+    const updCap = () => {
+      if (!isProd || !cat) { capLine.textContent = ''; return; }
+      if (cat === 'inf') { capLine.textContent = 'A infantaria não usa a capacidade de produção.'; return; }
+      if (!capInfo) { capLine.textContent = 'Carregando capacidade de produção…'; return; }
+      const cp = capInfo.cap[cat], used = capInfo.used[cat] || 0, mineQ = draftByCat()[cat] || 0, over = cp > 0 && used + mineQ > cp;
+      capLine.textContent = cp > 0
+        ? `Capacidade de produção (${PROD_CAT_LABEL[cat]}): total ${FMT.n(cp)} · em uso ${FMT.n(used)} · livre ${FMT.n(Math.max(0, cp - used))} · pedido neste turno (todas as ações): ${FMT.n(mineQ)}${over ? ' — ACIMA DO LIMITE' : ''}`
+        : 'O ADM ainda não definiu a capacidade de produção desta categoria (sem limite).';
+      capLine.style.color = over ? '#b00020' : '';
+    };
+    capUpdaters.push(updCap); fleetRedraw.push(drawList);
     drawList();
     if (typeSel) typeSel.addEventListener('change', () => { isProd = typeSel.value === 'prod'; prodBox.hidden = !isProd; saveDraft(); });
     catSel.addEventListener('change', () => { cat = catSel.value; items = {}; drawList(); saveDraft(); });
@@ -824,7 +860,7 @@ function buildForm(me, turn, redraw) {
       get: () => {
         const base = { title: t.value.trim(), text: x.value.trim(), budget: b.value === '' ? null : Number(b.value) };
         if (!isProd) return base;
-        return { ...base, kind: 'prod', cat, items: cat ? Object.entries(items).map(([key, qty]) => ({ key, label: PROD_LABEL[key] || key, qty: Number(qty) || 0 })) : [] };
+        return { ...base, kind: 'prod', cat, items: cat ? Object.entries(items).map(([key, qty]) => { const m = itemMeta(key); return { key, base: m.base, label: m.label, qty: Number(qty) || 0 }; }) : [] };
       }
     });
     return h('div', { class: 'act-form' },
@@ -844,6 +880,18 @@ function buildForm(me, turn, redraw) {
     const filled = [...data.internal, ...data.external].filter(a => a.title || a.text || a.budget != null || (a.kind === 'prod' && a.items.length));
     const badProd = data.internal.findIndex(a => a.kind === 'prod' && !a.items.length);
     if (badProd >= 0) { msg.textContent = `Ação interna ${badProd + 1}: escolha a categoria e marque ao menos um veículo com quantidade (1 ou mais), ou mude para "Ação normal".`; return; }
+    if (data.internal.some(a => a.kind === 'prod')) {
+      try {
+        const ci = await capUsage(me.countryId), t = draftByCat();
+        for (const [c, qty] of Object.entries(t)) {
+          const cp = ci.cap[c];
+          if (cp > 0 && ci.used[c] + qty > cp) {
+            msg.textContent = `Capacidade de produção insuficiente em ${PROD_CAT_LABEL[c]}: total ${FMT.n(cp)}, em uso ${FMT.n(ci.used[c])}, livre ${FMT.n(Math.max(0, cp - ci.used[c]))}, mas você pediu ${FMT.n(qty)}. Reduza as quantidades.`;
+            return;
+          }
+        }
+      } catch (e) { console.error(e); }
+    }
     if (!filled.length) { msg.textContent = 'Preencha ao menos uma ação antes de enviar.'; return; }
     if (filled.some(a => !a.title)) { msg.textContent = 'Toda ação preenchida precisa de um título.'; return; }
     if (filled.some(a => a.budget != null && (!isFinite(a.budget) || a.budget < 0))) {
@@ -879,7 +927,7 @@ function buildForm(me, turn, redraw) {
 /* Itens de uma ação interna do tipo Produção (o jogador não vê durações; o ADM vê no julgamento) */
 const prodItemsView = (a, showDur) => a && a.kind === 'prod' && (a.items || []).length
   ? h('div', { class: 'prodsum' }, h('b', {}, `Produção — ${PROD_CAT_LABEL[a.cat] || a.cat}: `),
-    h('ul', { style: 'margin:.2rem 0' }, a.items.map(it => h('li', {}, `${FMT.n(it.qty)} × ${it.label || PROD_LABEL[it.key] || it.key}${showDur ? ` (${prodDur(it.key)} turno${prodDur(it.key) > 1 ? 's' : ''})` : ''}`)))) : null;
+    h('ul', { style: 'margin:.2rem 0' }, a.items.map(it => h('li', {}, `${FMT.n(it.qty)} × ${it.label || PROD_LABEL[it.key] || it.key}${showDur ? ` (${prodDur(itemBase(it))} turno${prodDur(itemBase(it)) > 1 ? 's' : ''})` : ''}`)))) : null;
 function sheet(doc, withProd) {
   const part = (title, list) => {
     const items = (list || []).map((a, i) => ({ ...a, n: i + 1 }))
@@ -1145,11 +1193,11 @@ function viewAdmin() {
   function draw() {
     cleanupLive();
     S.refreshAdminPlayers = S.refreshAdminTurn = S.refreshAdminCountries = null;
-    tabs.replaceChildren(...[['painel', 'Painel'], ['julgar', 'Turnos enviados'], ['dados', 'Dados dos países'], ['criar', 'Criar país'], ['anexar', 'Anexar país'], ['bandeiras', 'Bandeiras'], ['producoes', 'Produções'], ['formulas', 'Fórmulas'], ['noticias', 'Notícias e Guerras'], ['contas', 'Contas']].map(([k, label]) => h('button', {
+    tabs.replaceChildren(...[['painel', 'Painel'], ['julgar', 'Turnos enviados'], ['dados', 'Dados dos países'], ['criar', 'Criar país'], ['anexar', 'Anexar país'], ['bandeiras', 'Bandeiras'], ['producoes', 'Produções'], ['projetos', 'Projetos'], ['formulas', 'Fórmulas'], ['noticias', 'Notícias e Guerras'], ['contas', 'Contas']].map(([k, label]) => h('button', {
       type: 'button', class: S.adminTab === k ? 'active' : '',
       onclick: () => { S.adminTab = k; draw(); }
     }, label)));
-    const pages = { julgar: adminJudge, dados: adminCountries, criar: adminCreate, anexar: adminAnnex, bandeiras: adminFlags, producoes: adminProductions, formulas: adminFormulas, noticias: adminNews, contas: adminAccounts };
+    const pages = { julgar: adminJudge, dados: adminCountries, criar: adminCreate, anexar: adminAnnex, bandeiras: adminFlags, producoes: adminProductions, projetos: adminFleet, formulas: adminFormulas, noticias: adminNews, contas: adminAccounts };
     content.replaceChildren(pages[S.adminTab] ? pages[S.adminTab]() : adminPanel());
     if (S.adminTab === 'dados') S.refreshAdminCountries = draw;   // a tabela é refeita quando a lista de países muda
   }
@@ -1381,7 +1429,7 @@ function judgeForm(doc, prev, back) {
       const dv = dado.value === '' ? null : Number(dado.value);
       if (dv == null) { plan.replaceChildren('Escolha o dado para ver o cronograma da produção.'); return; }
       plan.replaceChildren((a.items || []).map(it => {
-        const pl = prodPlan(a.cat, it.key, dv, doc.turn, Math.floor(Number(it.qty) || 0));
+        const pl = prodPlan(a.cat, itemBase(it), dv, doc.turn, Math.floor(Number(it.qty) || 0));
         return h('p', { style: 'margin:.15rem 0' }, h('b', {}, `${it.qty} × ${it.label}: `), pl.status === 'evento' ? '⚠ EVENTO — nada é entregue; descreva o que houve no Resultado.' : pl.status === 'falhou' ? 'deu errado, nada é entregue.' : pl.entries.map(e => `T${e.turn}: +${e.qty}`).join(' · '));
       }));
     };
@@ -1795,7 +1843,8 @@ function adminAccounts() {
 /* Campos digitáveis: [chave, rótulo, tipo]  — tipos: n = número, pct = 0 a 100, usd = US$ */
 const F_NIV = [['niv_ex', 'Nível do Exército', 'n'], ['niv_ae', 'Nível da Aeronáutica', 'n'], ['niv_mr', 'Nível da Marinha', 'n']];
 const F_EX = [['ex_disc', 'Disciplina', 'n'], ['ex_conscr', 'Conscritos', 'n'], ['ex_reg', 'Regulares', 'n'],
-  ['ex_merc', 'Mercenários', 'n'], ['ex_oper', 'Operadores', 'n'], ['ex_equip', 'Equipamentos (custo)', 'usd']];
+  ['ex_merc', 'Mercenários', 'n'], ['ex_oper', 'Operadores', 'n'], ['ex_equip', 'Equipamentos (custo)', 'usd'],
+  ['dz_ex', 'Equipamento das esquadras próprias (automático)', 'usd']];
 /* Números com separador de milhar nas caixas de edição (1.000.000 — decimal com vírgula) */
 const fmtInp = x => (Number(x) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 6, useGrouping: true });
 const parseNum = str => {
@@ -1831,9 +1880,9 @@ const U_VC = [['vc_mbt', 'MBT'], ['vc_tl', 'Tanque leve'], ['vc_ifv', 'IFV'], ['
   ['vc_mlrs', 'MLRS'], ['vc_art', 'Artilharia'], ['vc_aa', 'Antiaérea'], ['vc_up', 'Utilitário pesado'], ['vc_ul', 'Utilitário leve'],
   ['vc_tr', 'Transporte'], ['vc_sam', 'SAM']];
 const tri = U => U.flatMap(([k, l]) => [[k, `${l} (ativos)`, 'n'], [k + '_r', `${l} (reserva)`, 'n'], [k + '_e', `${l} (estoque)`, 'n']]);
-const F_MR = [['mr_cap', 'Capacidade de produção', 'n'], ['mr_disc', 'Disciplina', 'n'], ...tri(U_MR), ['mr_manut', 'Manutenção', 'usd']];
-const F_AE = [['ae_cap', 'Capacidade de produção', 'n'], ['ae_disc', 'Disciplina', 'n'], ...tri(U_AE)];
-const F_VC = [...tri(U_VC), ['vc_cap', 'Capacidade de produção', 'n']];
+const F_MR = [['mr_cap', 'Capacidade de produção', 'n'], ['mr_disc', 'Disciplina', 'n'], ...tri(U_MR), ['mr_manut', 'Manutenção', 'usd'], ['dz_mr', 'Manutenção dos projetos próprios (automático)', 'usd']];
+const F_AE = [['ae_cap', 'Capacidade de produção', 'n'], ['ae_disc', 'Disciplina', 'n'], ...tri(U_AE), ['dz_ae', 'Manutenção dos projetos próprios (automático)', 'usd']];
+const F_VC = [...tri(U_VC), ['vc_cap', 'Capacidade de produção', 'n'], ['dz_vc', 'Manutenção dos projetos próprios (automático)', 'usd']];
 const F_AS = [['as_irbm', 'IRBM', 'n'], ['as_icbm', 'ICBM', 'n'], ['as_termo', 'Termobárica', 'n'], ['as_quim', 'Arma química', 'n'],
   ['as_n1', 'Nuke (até 1 Mt)', 'n'], ['as_n10', 'Nuke (até 10 Mt)', 'n'], ['as_n50', 'Nuke (até 50 Mt)', 'n'],
   ['as_h', 'Bomba de hidrogênio', 'n'], ['as_pem', 'PEM', 'n'], ['as_esp', 'Estação espacial armada', 'n'],
@@ -1858,7 +1907,8 @@ const PROD_DUR = {
   ae_sup: 4, ae_mul: 4, ae_int: 4, ae_cas: 3, ae_bt: 4, ae_be: 5, ae_ha: 2, ae_ht: 2, ae_awacs: 5, ae_reab: 1, ae_tr: 1, ae_rec: 2, ae_da: 1, ae_dr: 1,
   vc_mbt: 2, vc_tl: 2, vc_ifv: 2, vc_apc: 2, vc_spg: 2, vc_mlrs: 2, vc_art: 1, vc_aa: 2, vc_up: 1, vc_ul: 1, vc_tr: 1, vc_sam: 2,
   mr_pa: 4, mr_cr: 3, mr_dd: 3, mr_fg: 3, mr_cv: 2, mr_sn: 4, mr_sc: 3, mr_ph: 4, mr_an: 4, mr_tr: 2,
-  as_irbm: 3, as_icbm: 4, as_termo: 1, as_quim: 1, as_n1: 4, as_n10: 5, as_n50: 6, as_h: 6, as_pem: 3, as_esp: 8 };
+  as_irbm: 3, as_icbm: 4, as_termo: 1, as_quim: 1, as_n1: 4, as_n10: 5, as_n50: 6, as_h: 6, as_pem: 3, as_esp: 8,
+  ex_conscr: 1, ex_reg: 1, ex_merc: 1, ex_oper: 1 };
 const FORM_DEFAULTS = (() => {
   const d = { orc_pct: 30, sal_duplo: 1, rec_pct: 2, sal_conscr: 3, sal_reg: 5, sal_merc: 10, sal_oper: 8,
     reserva_pct: 25, estoque_pct: 10, ae_cap_c: 17.5e6, ae_disc_c: 7.5e6 };
@@ -1929,10 +1979,10 @@ function calcCountry(v) {
   c.ex_total = n('ex_conscr') + n('ex_reg') + n('ex_merc') + n('ex_oper');     // Exército!H
   c.ex_sal = c.pc * (n('ex_conscr') * FORM.sal_conscr + n('ex_reg') * FORM.sal_reg   // Exército!I (salário)
     + n('ex_merc') * FORM.sal_merc + n('ex_oper') * FORM.sal_oper);
-  c.ex_manut = c.ex_sal + n('ex_equip');                                       // Exército!K
-  c.mr_custo = costOf(v, U_MR);                                                // Marinha (custos por tipo; padrão 0)
-  c.ae_manut = costOf(v, U_AE) + n('ae_cap') * FORM.ae_cap_c + n('ae_disc') * FORM.ae_disc_c;   // Aeronáutica!R
-  c.vc_manut = costOf(v, U_VC);                                                // Veículos!N
+  c.ex_manut = c.ex_sal + n('ex_equip') + n('dz_ex');                                       // Exército!K
+  c.mr_custo = costOf(v, U_MR) + n('dz_mr');                                                // Marinha (custos por tipo; padrão 0)
+  c.ae_manut = costOf(v, U_AE) + n('dz_ae') + n('ae_cap') * FORM.ae_cap_c + n('ae_disc') * FORM.ae_disc_c;   // Aeronáutica!R
+  c.vc_manut = costOf(v, U_VC) + n('dz_vc');                                                // Veículos!N
   c.as_manut = U_AS.reduce((t, [k]) => t + (Number(FORM['c_' + k]) || 0) * n(k), 0);   // Arsenal!L (só ativos)
   /* Geral!L (Orçamento). Igual à planilha, o salário do Exército é subtraído duas vezes
      (uma dentro da manutenção do Exército e outra no final). Na aba Fórmulas dá para desligar isso. */
@@ -2986,9 +3036,10 @@ function adminAnnex() {
    PRODUÇÃO: pedidos dos jogadores, regras do dado, entregas por turno
    ===================================================================== */
 const N_PROD = 5;
-const PROD_CATS = [['aero', 'Aeronaves', U_AE], ['terr', 'Terrestres', U_VC], ['navio', 'Navios', U_MR], ['arsenal', 'Arsenal Especial', U_AS]];
+const PROD_CATS = [['aero', 'Aeronaves', U_AE], ['terr', 'Terrestres', U_VC], ['navio', 'Navios', U_MR], ['arsenal', 'Arsenal Especial', U_AS], ['inf', 'Infantaria (esquadras próprias)', []]];
 const PROD_LABEL = Object.fromEntries(PROD_CATS.flatMap(c => c[2]).map(([k, l]) => [k, l]));
 const PROD_CAT_LABEL = Object.fromEntries(PROD_CATS.map(([c, l]) => [c, l]));
+const itemBase = it => it.base || it.key;
 const prodDur = k => Math.max(1, Math.round(Number(FORM['d_' + k]) || 1));
 const readCol = c => new Promise(res => {
   let un = null, done = false;
@@ -3038,17 +3089,29 @@ const delivered = o => (o.entries || []).filter(e => (o.applied || []).includes(
 const totalQty = o => (o.entries || []).reduce((t, e) => t + e.qty, 0);
 
 /* Soma/subtrai unidades de um país (publicado e rascunho). Nunca deixa ficar negativo. */
-async function applyUnitDeltas(code, deltas) {
-  const keys = Object.entries(deltas).filter(([, d]) => d);
-  if (!keys.length) return;
+async function patchCountryV(code, fn) {
   const [dr, pu] = await Promise.all([S.db.getDoc('cdata_draft', code), S.db.getDoc('cdata_pub', code)]);
   const base = pu && pu.v ? { ...zerosV(), ...pu.v } : (dr && dr.v ? { ...zerosV(), ...dr.v } : (seedV(code) || zerosV()));
   const bd = dr && dr.v ? { ...zerosV(), ...dr.v } : { ...base };
-  const add = (v, k, d) => { if (k.startsWith('as_')) v[k] = Math.max(0, (Number(v[k]) || 0) + d); else setTotal(v, k, unitTotal(v, k) + d); };
-  keys.forEach(([k, d]) => { add(base, k, d); add(bd, k, d); });
+  fn(base); fn(bd);
   const by = (S.session && S.session.name) || 'sistema';
   await S.db.setDoc('cdata_draft', code, { code, v: bd, updatedAt: Date.now(), updatedBy: by });
   if (pu && pu.v) await S.db.setDoc('cdata_pub', code, { code, v: base, calc: calcCountry(base), publishedAt: pu.publishedAt || Date.now(), publishedBy: pu.publishedBy || by });
+}
+async function applyUnitDeltas(code, deltas) {
+  const entries = Object.entries(deltas).filter(([, d]) => d);
+  if (!entries.length) return;
+  const gen = {}; let touched = false;
+  for (const [k, d] of entries) {
+    if (!k.startsWith('dz:')) { gen[k] = (gen[k] || 0) + d; continue; }
+    const f = await S.db.getDoc('fleet', k.slice(3)); if (!f) continue;
+    await S.db.setDoc('fleet', k.slice(3), { a: Math.max(0, (Number(f.a) || 0) + d) });
+    touched = true;
+    if (f.cat === 'inf' && f.key) gen[f.key] = (gen[f.key] || 0) + d;      // esquadra entregue: soma nos soldados
+  }
+  const add = (v, k, d) => { if (k.startsWith('as_')) v[k] = Math.max(0, (Number(v[k]) || 0) + d); else setTotal(v, k, unitTotal(v, k) + d); };
+  if (Object.keys(gen).length) await patchCountryV(code, v => Object.entries(gen).forEach(([k, d]) => add(v, k, d)));
+  if (touched) await recalcDesignMaint(code);
 }
 async function applyDeltaMap(map) { for (const [code, d] of map) await applyUnitDeltas(code, d); }
 function addDelta(map, code, key, d) { const m = map.get(code) || {}; m[key] = (m[key] || 0) + d; map.set(code, m); }
@@ -3088,11 +3151,11 @@ async function createOrders(doc, verdicts) {
     const v = (verdicts || [])[i] || {};
     (p.items || []).forEach(it => {
       const qty = Math.floor(Number(it.qty) || 0); if (qty < 1) return;
-      const plan = prodPlan(p.cat, it.key, Number(v.dado), doc.turn, qty);
+      const plan = prodPlan(p.cat, itemBase(it), Number(v.dado), doc.turn, qty);
       jobs.push(S.db.setDoc('prod_orders', `${doc.turn}_${doc.countryId}_${i}_${it.key}`, {
-        turn: doc.turn, countryId: doc.countryId, countryName: doc.countryName, cat: p.cat, key: it.key,
-        label: PROD_LABEL[it.key] || it.key, qty, dado: Number(v.dado) || 0, status: plan.status, rule: plan.rule,
-        duration: prodDur(it.key), entries: plan.entries, applied: [], createdAt: Date.now()
+        turn: doc.turn, countryId: doc.countryId, countryName: doc.countryName, cat: p.cat, key: it.key, base: itemBase(it),
+        label: it.label || PROD_LABEL[it.key] || it.key, qty, dado: Number(v.dado) || 0, status: plan.status, rule: plan.rule,
+        duration: prodDur(itemBase(it)), entries: plan.entries, applied: [], createdAt: Date.now()
       }));
     });
   });
@@ -3174,6 +3237,163 @@ function adminProductions() {
   return h('div', { class: 'card' }, h('h3', {}, 'Produções em andamento'), area);
 }
 
+
+/* =====================================================================
+   PROJETOS PRÓPRIOS (construtores incorporados), FROTA COM NOME E FICHA,
+   MANUTENÇÃO PELO PREÇO DO PROJETO E TRAVA DE CAPACIDADE DE PRODUÇÃO
+   Coleção 'fleet': um documento por projeto de cada país
+     { countryId, countryName, creatorId, creatorName, name, cat (aero|terr|navio|inf), key (tipo do jogo),
+       modelo, cost (preço por unidade), tec, ficha, extra, a, r, e (ativos/reserva/estoque), createdAt }
+   ===================================================================== */
+const TYPE_LABEL = Object.fromEntries([...U_MR, ...U_AE, ...U_VC, ['ex_conscr', 'Conscritos'], ['ex_reg', 'Regulares'], ['ex_merc', 'Mercenários'], ['ex_oper', 'Operadores']]);
+const CAP_KEY = { aero: 'ae_cap', terr: 'vc_cap', navio: 'mr_cap', arsenal: 'as_cap' };
+const DZ_FIELD = { aero: 'dz_ae', terr: 'dz_vc', navio: 'dz_mr', inf: 'dz_ex' };
+/* Pontos de capacidade que cada unidade ocupa (padrão 1). Para mudar um tipo: FORM['p_' + tipo]. */
+const capPts = k => { const p = Number(FORM['p_' + k]); return p > 0 ? p : 1; };
+
+/* Capacidade total, em uso e livre de cada categoria do país. Em uso = o que ainda não foi entregue + pedidos aguardando julgamento. */
+async function capUsage(code) {
+  const [pub, orders, acts, results] = await Promise.all([
+    S.db.getDoc('cdata_pub', code), S.db.query('prod_orders', 'countryId', code),
+    S.db.query('actions', 'countryId', code), S.db.query('results', 'countryId', code)]);
+  const cap = {}, used = {};
+  Object.entries(CAP_KEY).forEach(([c, k]) => { cap[c] = pub && pub.v ? Number(pub.v[k]) || 0 : 0; used[c] = 0; });
+  orders.forEach(o => {
+    if (!CAP_KEY[o.cat]) return;
+    const rem = o.status === 'evento' ? o.qty : o.status === 'andamento' ? totalQty(o) - delivered(o) : 0;
+    used[o.cat] += Math.max(0, rem) * capPts(itemBase(o));
+  });
+  const judged = new Set(results.filter(r => r.judgedAt && !r.hidden).map(r => r.turn));
+  acts.filter(a => !judged.has(a.turn)).forEach(a => (a.internal || []).forEach(p => {
+    if (p && p.kind === 'prod' && CAP_KEY[p.cat]) (p.items || []).forEach(it => { used[p.cat] += (Number(it.qty) || 0) * capPts(itemBase(it)); });
+  }));
+  return { cap, used };
+}
+
+/* Manutenção dos projetos: preço do projeto × (ativos + reserva×% + estoque×%). Grava nos campos automáticos dz_* do país. */
+async function recalcDesignMaint(code) {
+  const list = await S.db.query('fleet', 'countryId', code);
+  const tot = { dz_ae: 0, dz_vc: 0, dz_mr: 0, dz_ex: 0 };
+  list.forEach(f => {
+    const k = DZ_FIELD[f.cat]; if (!k) return;
+    tot[k] += (Number(f.cost) || 0) * ((Number(f.a) || 0) + (Number(f.r) || 0) * FORM.reserva_pct / 100 + (Number(f.e) || 0) * FORM.estoque_pct / 100);
+  });
+  await patchCountryV(code, v => Object.entries(tot).forEach(([k, x]) => { v[k] = Math.round(x); }));
+}
+
+async function saveProject(me, m) {
+  if (!['aero', 'terr', 'navio', 'inf'].includes(m.cat) || !TYPE_LABEL[m.key]) throw new Error('projeto inválido');
+  const f = m.ficha || {};
+  const ficha = {
+    head: f.head || {},
+    stats: (f.stats || []).map(x => Array.isArray(x) ? { v: String(x[0]), l: String(x[1]) } : x),
+    sections: (f.sections || []).map(sec => ({ t: sec.t || '', rows: (sec.rows || []).map(r => Array.isArray(r) ? { k: String(r[0]), v: String(r[1]) } : r), items: sec.items || [] }))
+  };
+  const id = `${me.countryId}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  await S.db.setDoc('fleet', id, {
+    countryId: me.countryId, countryName: me.countryName, creatorId: me.countryId, creatorName: me.countryName,
+    name: String(m.nome).slice(0, 80), cat: m.cat, key: m.key, modelo: m.modelo || '', cost: Number(m.custo) || 0,
+    tec: Number(m.tec) || 0, ficha, extra: m.extra || {}, a: 0, r: 0, e: 0, createdAt: Date.now()
+  });
+}
+
+const BUILDERS = [
+  ['Aeronave (caça, bombardeiro, AWACS…)', 'aeronaves.html', 'niv_ae'], ['Helicóptero', 'helicopteros.html', 'niv_ae'],
+  ['Drone', 'drones.html', 'niv_ae'], ['Veículo terrestre', 'terra.html', 'niv_ex'],
+  ['Navio / submarino', 'mar.html', 'niv_mr'], ['Infantaria (modelo de esquadra)', 'infantaria.html', 'niv_ex']];
+
+function openBuilder(me, page, level) {
+  const iframe = h('iframe', { src: `${page}?embed=1&tec=${level}`, title: 'Construtor de projetos' });
+  const close = () => { window.removeEventListener('message', onMsg); modal.remove(); };
+  const onMsg = async e => {
+    if (e.source !== iframe.contentWindow || !e.data || e.data.type !== 'projeto') return;
+    try { await saveProject(me, e.data); toast('Projeto salvo! Ele já aparece na lista e na hora de produzir.'); }
+    catch (err) { console.error(err); toast('Falha ao salvar o projeto.'); }
+  };
+  const modal = h('div', { class: 'dz-modal' },
+    h('div', { class: 'bar' }, h('strong', {}, `Novo projeto — nível tecnológico ${level} (o do seu país)`), h('button', { type: 'button', onclick: close }, 'Fechar')), iframe);
+  window.addEventListener('message', onMsg);
+  document.body.appendChild(modal);
+}
+
+function fichaView(f) {
+  const fi = f.ficha || {};
+  return h('div', { class: 'fichamini' },
+    fi.head && fi.head.sub ? h('p', { class: 'muted' }, fi.head.sub) : null,
+    (fi.stats || []).length ? h('div', { class: 'fm-stats' }, fi.stats.map(s => h('div', {}, h('strong', {}, s.v), h('small', {}, s.l)))) : null,
+    (fi.sections || []).map(sec => (sec.rows || []).length || (sec.items || []).length ? h('div', { class: 'fm-sec' }, h('h5', {}, sec.t),
+      (sec.rows || []).length ? statList(sec.rows.map(r => [r.k, r.v])) : null,
+      (sec.items || []).length ? h('ul', {}, sec.items.map(x => h('li', {}, x))) : null) : null));
+}
+
+function fleetCard(f, me, extraActions) {
+  const tot = (Number(f.a) || 0) + (Number(f.r) || 0) + (Number(f.e) || 0);
+  const foreign = f.creatorId && f.creatorId !== f.countryId;
+  const det = h('details', { class: 'sent fleetcard' },
+    h('summary', {}, h('strong', {}, '★ ' + f.name), h('span', { class: 'muted' }, ` — ${TYPE_LABEL[f.key] || f.key}${foreign ? ` · projeto de ${f.creatorName}` : ''} · total ${FMT.n(tot)}`)),
+    h('div', { class: 'inner' },
+      statList([['Tipo', TYPE_LABEL[f.key] || f.key], ['Modelo base', f.modelo || '—'], ['Preço do projeto (por unidade)', FMT.usd(f.cost)],
+        ['Ativos', FMT.n(f.a || 0)], ['Reserva', FMT.n(f.r || 0)], ['Estoque', FMT.n(f.e || 0)],
+        ['Manutenção atual deste projeto', FMT.usd((Number(f.cost) || 0) * ((Number(f.a) || 0) + (Number(f.r) || 0) * FORM.reserva_pct / 100 + (Number(f.e) || 0) * FORM.estoque_pct / 100))]]),
+      fichaView(f), extraActions ? extraActions(f, tot) : null));
+  return det;
+}
+
+function renderProjetos(container, me) {
+  const sel = h('select', { 'aria-label': 'Tipo de projeto' }, BUILDERS.map(([l], i) => h('option', { value: i }, l)));
+  const area = h('div');
+  const start = h('button', { type: 'button', onclick: async () => {
+    const [, page, nivKey] = BUILDERS[Number(sel.value)];
+    let level = 40;
+    try { const pub = await S.db.getDoc('cdata_pub', me.countryId); const v = pub && pub.v; if (v) level = Number(v[nivKey]) || Number(v.tec) || 40; } catch { /* usa 40 */ }
+    openBuilder(me, page, Math.max(10, Math.min(100, Math.round(level))));
+  } }, 'Criar novo projeto');
+  container.replaceChildren(h('div', { class: 'card' },
+    h('h3', {}, 'Projetos'),
+    h('p', { class: 'muted' }, 'Aqui você cria equipamentos próprios (com nome e ficha) nos construtores. O nível tecnológico é o do seu país. Depois de salvar, o projeto aparece ao produzir (ação interna → Produção). Ao ser entregue, ele entra na lista abaixo com Ativos, Reserva e Estoque, e a manutenção usa o preço do projeto.'),
+    h('div', { class: 'row' }, sel, start), area));
+  const draw = list => {
+    const rows = list.slice().sort((x, y) => collator.compare(x.name, y.name));
+    area.replaceChildren(rows.length ? rows.map(f => fleetCard(f, me, (ff, tot) => tot === 0
+      ? h('div', { class: 'row', style: 'margin-top:.5rem' }, h('button', { type: 'button', class: 'danger', onclick: async () => {
+          if (!confirm(`Excluir o projeto "${ff.name}"?`)) return;
+          try { await S.db.deleteDoc('fleet', ff.id); toast('Projeto excluído.'); } catch { toast('Falha ao excluir.'); }
+        } }, 'Excluir projeto')) : null))
+      : h('p', { class: 'muted' }, 'Você ainda não criou nenhum projeto.'));
+  };
+  S.liveUnsub = S.db.onCol('fleet', draw, 'countryId', me.countryId);
+}
+
+/* ---------- ADM: aba Projetos (todos os projetos de todos os países) ---------- */
+function adminFleet() {
+  const area = h('div');
+  const draw = list => {
+    const rows = list.slice().sort((x, y) => collator.compare(x.countryName || '', y.countryName || '') || collator.compare(x.name, y.name));
+    area.replaceChildren(
+      h('p', { class: 'stats' }, `${rows.length} projeto(s). Edite Ativos / Reserva / Estoque e clique em Salvar: a manutenção do país é recalculada com o preço do projeto.`),
+      rows.length ? h('table', { class: 'pub' },
+        h('thead', {}, h('tr', {}, ['País dono', 'Projeto', 'Tipo', 'Criador', 'Preço / un.', 'Ativos', 'Reserva', 'Estoque', ''].map(t => h('th', {}, t)))),
+        h('tbody', {}, rows.map(f => {
+          const inp = v => { const i = h('input', { type: 'number', min: 0, step: 1, class: 'cell n' }); i.value = Number(v) || 0; return i; };
+          const a = inp(f.a), r = inp(f.r), e = inp(f.e);
+          return h('tr', {}, h('td', {}, f.countryName), h('td', {}, f.name), h('td', {}, TYPE_LABEL[f.key] || f.key), h('td', {}, f.creatorName),
+            h('td', {}, FMT.usd(f.cost)), h('td', {}, a), h('td', {}, r), h('td', {}, e),
+            h('td', {},
+              h('button', { type: 'button', onclick: async () => {
+                try {
+                  await S.db.setDoc('fleet', f.id, { a: Math.max(0, Math.round(+a.value || 0)), r: Math.max(0, Math.round(+r.value || 0)), e: Math.max(0, Math.round(+e.value || 0)) });
+                  await recalcDesignMaint(f.countryId); toast('Salvo.');
+                } catch (x) { console.error(x); toast('Falha ao salvar.'); }
+              } }, 'Salvar'), ' ',
+              h('button', { type: 'button', class: 'danger', onclick: async () => {
+                if (!confirm(`Excluir o projeto "${f.name}" de ${f.countryName}?`)) return;
+                try { await S.db.deleteDoc('fleet', f.id); await recalcDesignMaint(f.countryId); toast('Excluído.'); } catch { toast('Falha ao excluir.'); }
+              } }, 'Excluir')));
+        }))) : h('div', { class: 'notice' }, 'Nenhum projeto criado ainda.'));
+  };
+  S.liveUnsub = S.db.onCol('fleet', draw);
+  return h('div', { class: 'card' }, h('h3', {}, 'Projetos dos países'), area);
+}
 
 /* ---------- Início ---------- */
 boot();

@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mar — Laboratórios Militares</title>
+<link rel="stylesheet" href="builders.css">
+<style>
+  .page{ padding-top: 24px; }
+  .page h1{ font-family: var(--display); font-weight: 800; font-size: 34px; margin: 0 0 6px; }
+  .page > p{ font-family: var(--mono); font-size: 13px; color: var(--text-dim); max-width: 60ch; margin: 0 0 8px; }
+  .notice{
+    font-family: var(--mono); font-size: 12px; color: var(--accent);
+    border: 1px dashed var(--accent-dim); padding: 10px 14px; max-width: 60ch; margin: 18px 0 0;
+  }
+
+  .layout{
+    display: grid;
+    grid-template-columns: 1fr 260px;
+    gap: 28px;
+    margin-top: 36px;
+    align-items: start;
+  }
+
+  section.group{ margin-bottom: 40px; }
+  section.group h2{
+    font-family: var(--mono); font-size: 13px; letter-spacing: 0.1em;
+    color: var(--text); margin: 0 0 4px; padding-bottom: 10px;
+    border-bottom: 1px solid var(--line-strong);
+  }
+  section.group .sub{ font-family: var(--mono); font-size: 11px; color: var(--text-dim); margin: 6px 0 16px; }
+
+  .field{
+    display: grid;
+    grid-template-columns: 190px 1fr 96px;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .field label{ font-family: var(--mono); font-size: 13px; color: var(--text); }
+  .field select, .field input[type=number], .field input[type=text]{
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    padding: 8px 10px;
+    width: 100%;
+  }
+  .field select:focus, .field input:focus{ outline: 1px solid var(--accent); border-color: var(--accent); }
+  .field .readout{ font-family: var(--mono); font-size: 11px; color: var(--text-dim); text-align: right; }
+  .field input[type=range]{ accent-color: var(--accent); background: transparent; border: none; padding: 0; }
+  .warn{
+    font-family: var(--mono); font-size: 11px; color: #ff8a75;
+    padding: 6px 0 14px; display: none;
+  }
+  .calc-val{ font-family: var(--mono); font-size: 13px; color: var(--text-dim); }
+  .finalizar{
+    display: block;
+    width: 100%;
+    background: var(--accent);
+    color: #10161a;
+    border: none;
+    font-family: var(--display);
+    font-weight: 800;
+    font-size: 20px;
+    letter-spacing: 0.03em;
+    padding: 18px;
+    margin-top: 12px;
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+  .finalizar:hover{ background: #ffb84d; }
+
+  .totals{
+    position: sticky;
+    top: 24px;
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    padding: 20px;
+  }
+  .totals h2{ font-family: var(--mono); font-size: 12px; letter-spacing: 0.1em; color: var(--text-dim); margin: 0 0 16px; }
+  .totals .row{ display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .totals .row:last-child{ border-bottom: none; }
+  .totals .row .k{ font-family: var(--mono); font-size: 12px; color: var(--text-dim); }
+  .totals .row .v{ font-family: var(--display); font-weight: 700; font-size: 20px; color: var(--accent); }
+
+  footer.nav{ margin-top: 20px; }
+
+  @media (max-width: 860px){
+    .layout{ grid-template-columns: 1fr; }
+    .totals{ position: static; }
+    .field{ grid-template-columns: 1fr; row-gap: 6px; }
+    .field .readout{ text-align: left; }
+  }
+
+  .totals .row .v.small{ font-size: 14px; text-align: right; }
+  .totals .row .v.bad{ color: #ff8a75; }
+  .aviso-carga{
+    display: none; font-family: var(--mono); font-size: 12px; line-height: 1.5; color: #ff8a75;
+    border: 1px dashed #ff8a75; padding: 10px 14px; margin-top: 12px;
+  }
+  .ficha-badge{ display:inline-block; margin-top:10px; padding:5px 14px; border:1px solid rgba(255,255,255,.55); border-radius:20px; font-size:12px; font-weight:700; letter-spacing:.06em }
+  .ficha-badge.exp{ margin-left:6px; border-color:#ffb84d; color:#ffb84d }
+
+  /* ===== FICHA FINAL — adição sem alterar o layout original ===== */
+  .upload-box{margin-top:14px;padding:14px;border:1px dashed var(--line-strong);background:var(--bg-panel)}
+  .upload-box h3{margin:0 0 6px;font-family:var(--mono);font-size:12px;letter-spacing:.08em}
+  .upload-box p{margin:0 0 10px;font-family:var(--mono);font-size:11px;color:var(--text-dim)}
+  .upload-box input{font-family:var(--mono);font-size:12px;max-width:100%}
+  .upload-preview{display:none;max-width:240px;max-height:140px;margin-top:10px;border:1px solid var(--line-strong);object-fit:contain}
+  .ficha-overlay{display:none;position:fixed;inset:0;z-index:9999;overflow:auto;background:rgba(10,14,18,.88);padding:20px}
+  .ficha-overlay.open{display:block}
+  .ficha-actions{max-width:900px;margin:0 auto 10px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+  .ficha-actions button{border:1px solid var(--line-strong);background:var(--bg-panel);color:var(--text);padding:9px 13px;cursor:pointer;font-family:var(--mono);font-weight:700}
+  .ficha-actions .primary{background:var(--accent);color:#10161a;border-color:var(--accent)}
+  .ficha{max-width:900px;margin:0 auto;background:#fff;color:#273342;font-family:Arial,sans-serif;border-radius:14px;overflow:hidden;box-shadow:0 15px 50px rgba(0,0,0,.4)}
+  .ficha-head{background:#2d3a4d;color:#fff;text-align:center;padding:24px 24px 20px}
+  .ficha-head h2{margin:0;font-size:30px}.ficha-head p{margin:5px 0 0;font-size:14px;opacity:.85}
+  .ficha-image{display:block;width:100%;max-height:430px;object-fit:contain;background:#f4f6f8}
+  .ficha-section{padding:16px 22px;border-bottom:1px solid #e1e5e9}.ficha-section h3{margin:0 0 10px;font-size:13px;letter-spacing:.07em;color:#515c68}
+  .ficha-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px}.ficha-row{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #edf0f2;font-size:13px}.ficha-row b{color:#59636e}.ficha-row span{text-align:right}
+  .ficha-stats{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid #e1e5e9}.ficha-stat{text-align:center;padding:14px 6px;border-right:1px solid #e1e5e9}.ficha-stat:last-child{border-right:0}.ficha-stat strong{display:block;font-size:21px;color:#2f6fa8}.ficha-stat small{font-size:9px;color:#59636e;font-weight:700}
+  .ficha-list{margin:0;padding-left:20px;font-size:13px}.ficha-list li{margin:5px 0}.ficha-empty{font-size:13px;color:#7b858e}
+  .ficha-foot{display:grid;grid-template-columns:repeat(3,1fr);background:#2d3a4d;color:#fff;text-align:center}.ficha-foot div{padding:14px 5px}.ficha-foot strong{display:block;font-size:19px}.ficha-foot small{font-size:9px;opacity:.8}
+  @media(max-width:700px){.ficha-overlay{padding:8px}.ficha-grid{grid-template-columns:1fr}.ficha-stats{grid-template-columns:1fr 1fr}.ficha-head h2{font-size:23px}}
+
+  .field.locked label,.field.locked .readout{opacity:.45}
+  .field.locked select,.field.locked input{opacity:.45}
+  select option:disabled{color:#6b7d84}
+</style>
+</head>
+<body>
+  <div class="frame page">
+    <div class="tag">DOMÍNIO&nbsp;— MAR</div>
+    <h1>Unidades Navais</h1>
+    <p>Escolha o tipo de navio e monte cada sistema. O que não faz sentido para o tipo escolhido (ex.: catapulta numa corveta, ou reator nuclear num destróier) fica bloqueado, e o que ainda não existia na época fica trancado até você subir o nível tecnológico.</p>
+    <div class="notice">Monte a unidade, ajuste a confiabilidade e clique em "Finalizar Unidade" para ver a ficha (com upload de imagem e download em PNG).</div>
+
+    <div class="layout">
+      <div>
+
+        <section class="group" id="grupo-tecnologia">
+          <h2>NÍVEL TECNOLÓGICO</h2>
+          <div class="sub">De 10 a 100 — o nível 40 é o ponto de partida. Itens modernos só destravam em níveis mais altos. Encarece a unidade inteira e limita a confiabilidade de fábrica: com tecnologia 70 nenhum projeto sai de fábrica acima de 70%, e quanto mais complexo, pior. Subir além disso custa caro na barra de confiabilidade.</div>
+        </section>
+
+        <section class="group" id="grupo-geracao">
+          <h2>GERAÇÃO</h2>
+          <div class="sub">Quanto maior a geração, maior o desempenho, o preço e a complexidade — e menor a confiabilidade de fábrica.</div>
+        </section>
+
+        <section class="group" id="grupo-experimental">
+          <h2>EXPERIMENTAL</h2>
+          <div class="sub">Protótipo fora da curva: dobra o preço de tudo, é bem mais complexo e tem desempenho excepcional. Em compensação a confiabilidade de fábrica despenca — deixar um experimental confiável custa centenas de milhões.</div>
+        </section>
+
+        <section class="group" id="grupo-identificacao">
+          <h2>IDENTIFICAÇÃO</h2>
+          <div class="sub">"Tipo de Navio" já soma um preço-base de referência (navios reais do início dos anos 90) e define deslocamento, carga útil, hangar e tripulação. Todos os pesos estão em toneladas.</div>
+        </section>
+
+        <section class="group" id="grupo-propulsao">
+          <h2>PROPULSÃO</h2>
+          <div class="sub">A potência já vem com o valor típico do tipo escolhido; peso e preço acompanham os HP. Reator nuclear dá alcance ilimitado.</div>
+        </section>
+
+        <section class="group" id="grupo-estrutura">
+          <h2>CASCO E MOBILIDADE</h2>
+        </section>
+
+        <section class="group" id="grupo-protecao">
+          <h2>PROTEÇÃO E CONTROLE DE AVARIAS</h2>
+        </section>
+
+        <section class="group" id="grupo-stealth">
+          <h2>ASSINATURA (ACÚSTICA, RADAR, INFRAVERMELHO)</h2>
+          <div class="sub">Para submarinos, o silêncio é a principal defesa.</div>
+        </section>
+
+        <section class="group" id="grupo-armamento">
+          <h2>ARMAMENTO</h2>
+          <div class="sub">Mísseis precisam de lançador com células livres; munição e mísseis pesam de verdade e contam na carga útil.</div>
+        </section>
+
+        <section class="group" id="grupo-sensores">
+          <h2>SENSORES, SONARES E COMUNICAÇÕES</h2>
+        </section>
+
+        <section class="group" id="grupo-guerra">
+          <h2>GUERRA ELETRÔNICA E DEFESAS</h2>
+        </section>
+
+        <section class="group" id="grupo-transporte">
+          <h2>AERONAVES, TROPAS E CARGA</h2>
+          <div class="sub">Aeronaves exigem convés de voo; lanchas LCAC exigem doca alagável. Tudo pesa e conta na carga útil.</div>
+        </section>
+
+        <section class="group" id="grupo-confiabilidade">
+          <h2>CONFIABILIDADE E DESEMPENHO</h2>
+          <div class="sub">A base de fábrica nunca passa do nível tecnológico e cai com a complexidade, a geração e o modo experimental. Arraste pra cima pra investir em confiabilidade — o preço por ponto sobe forte acima de 70% e mais ainda acima de 85%.</div>
+        </section>
+
+        <div class="upload-box">
+          <h3>IMAGEM DA UNIDADE</h3>
+          <p>A imagem será anexada à ficha final.</p>
+          <input id="imagemAeronave" type="file" accept="image/*">
+          <img id="previewAeronave" class="upload-preview" alt="Pré-visualização">
+        </div>
+
+        <div id="avisoCarga" class="aviso-carga"></div>
+        <button id="btnFinalizar" class="finalizar">FINALIZAR UNIDADE &rarr;</button>
+
+      </div>
+
+      <aside class="totals">
+        <h2>TOTAIS</h2>
+        <div class="row"><span class="k">Custo</span><span class="v" id="totalCusto">$0</span></div>
+        <div class="row"><span class="k">Peso (carregado)</span><span class="v small" id="totalPeso">0 kg</span></div>
+        <div class="row"><span class="k">Carga útil</span><span class="v small" id="totalCarga">0 / 0 kg</span></div>
+        <div class="row"><span class="k">Complexidade</span><span class="v" id="totalComplexidade">0</span></div>
+        <div class="row"><span class="k">Confiabilidade</span><span class="v" id="totalConfiabilidade">0%</span></div>
+        <div class="row"><span class="k">Desempenho</span><span class="v" id="totalDesempenho">0</span></div>
+      </aside>
+    </div>
+
+    <div class="hairline" style="margin: 20px 0;"></div>
+    <footer class="nav"><a class="back-link" href="index.html">&larr; Voltar</a></footer>
+  </div>
+
+  <div id="fichaOverlay" class="ficha-overlay">
+    <div class="ficha-actions">
+      <button id="fecharFicha">FECHAR</button>
+      <button id="baixarFicha" class="primary">BAIXAR FICHA PNG</button>
+    </div>
+    <div id="fichaFinal" class="ficha"></div>
+  </div>
+
+<script>
+/* Tipos de unidade naval (ids): CV, CG, DD, FF, CORV, SSN, SSK, LPH, LHD, TRANS.
+   Todos os pesos aqui estão em TONELADAS (t). */
+const TODOS_TIPOS = ["CV","CG","DD","FF","CORV","SSN","SSK","LPH","LHD","TRANS"];
+const SUPERF = ["CV","CG","DD","FF","CORV","LPH","LHD","TRANS"];
+const SUBS = ["SSN","SSK"];
+const ESCOLTAS = ["CG","DD","FF","CORV"];
+const COMBATENTES = ["CV","CG","DD","FF","CORV","LPH","LHD"];
+const sim = (custo, cx, peso, extra) => Object.assign({ nome: "SIM", custo, complexidade: cx, peso: peso || 0 }, extra || {});
+const nao = () => ({ nome: "NÃO", custo: 0, complexidade: 0 });
+const CONV_AERO = ["Convés Angular com Catapultas (CATOBAR)","Ski-jump (STOBAR)","Convés de Voo Corrido + Hangar (helicópteros / STOVL)"];
+
+const IDENTIFICACAO = {
+  modelo: { label: "Tipo de Navio", options: [
+    // pesoBase = casco e estrutura básica sem propulsão, blindagem e armas (t); cargaMax = carga útil: munição, aeronaves, tropas, carga (t);
+    // hpRef = potência de referência (HP no eixo); velTeto = velocidade máxima (nós; submarinos = submerso);
+    // refRazao = HP por tonelada considerado excelente; alcance em milhas náuticas; escala = custo/peso dos sistemas em relação a um destróier (1,0).
+    // Referências reais (1992): Nimitz, Ticonderoga, Arleigh Burke, Oliver Hazard Perry, corvetas europeias, Los Angeles, Kilo/Type 209, Tarawa/Mistral, Wasp, navios de apoio e transporte.
+    { id: "CV", tolerancia: 35, nome: "Porta-aviões", custo: 2200000000, complexidade: 9, pesoBase: 78000, cargaMax: 12000, hpRef: 260000, velTeto: 31, refRazao: 2.6, tripulacao: 5000, autonomiaDias: 90, alcance: 8000, escala: 4.0, aeronaves: 70, helis: 8, drones: 20, tropas: 0, lcac: 0 },
+    { id: "CG", tolerancia: 28, nome: "Cruzador", custo: 600000000, complexidade: 8, pesoBase: 5800, cargaMax: 1500, hpRef: 86000, velTeto: 32, refRazao: 9, tripulacao: 360, autonomiaDias: 60, alcance: 6000, escala: 1.1, aeronaves: 0, helis: 2, drones: 4, tropas: 0, lcac: 0 },
+    { id: "DD", tolerancia: 25, nome: "Destróier", custo: 450000000, complexidade: 7, pesoBase: 5000, cargaMax: 1200, hpRef: 100000, velTeto: 32, refRazao: 11, tripulacao: 320, autonomiaDias: 45, alcance: 4500, escala: 1.0, aeronaves: 0, helis: 2, drones: 4, tropas: 0, lcac: 0 },
+    { id: "FF", tolerancia: 15, nome: "Fragata", custo: 120000000, complexidade: 5, pesoBase: 2900, cargaMax: 500, hpRef: 41000, velTeto: 29, refRazao: 10, tripulacao: 200, autonomiaDias: 35, alcance: 4500, escala: 0.45, aeronaves: 0, helis: 2, drones: 4, tropas: 0, lcac: 0 },
+    { id: "CORV", tolerancia: 10, nome: "Corveta", custo: 50000000, complexidade: 4, pesoBase: 1100, cargaMax: 200, hpRef: 20000, velTeto: 30, refRazao: 11, tripulacao: 90, autonomiaDias: 20, alcance: 3500, escala: 0.20, aeronaves: 0, helis: 1, drones: 2, tropas: 0, lcac: 0 },
+    { id: "SSN", tolerancia: 28, nome: "Submarino Nuclear", custo: 450000000, complexidade: 9, pesoBase: 4800, cargaMax: 400, hpRef: 35000, velTeto: 33, refRazao: 5, tripulacao: 130, autonomiaDias: 90, alcance: 0, escala: 0.70, aeronaves: 0, helis: 0, drones: 0, tropas: 0, lcac: 0 },
+    { id: "SSK", tolerancia: 16, nome: "Submarino Convencional", custo: 120000000, complexidade: 6, pesoBase: 1900, cargaMax: 150, hpRef: 6800, velTeto: 17, refRazao: 2.3, tripulacao: 50, autonomiaDias: 50, alcance: 6000, escala: 0.30, aeronaves: 0, helis: 0, drones: 0, tropas: 0, lcac: 0 },
+    { id: "LPH", tolerancia: 14, nome: "Porta Helicópteros / Drones", custo: 350000000, complexidade: 5, pesoBase: 22000, cargaMax: 5000, hpRef: 70000, velTeto: 22, refRazao: 1.8, tripulacao: 600, autonomiaDias: 45, alcance: 9000, escala: 2.0, aeronaves: 0, helis: 20, drones: 30, tropas: 1200, lcac: 0 },
+    { id: "LHD", tolerancia: 16, nome: "Navio de Assalto Anfíbio", custo: 700000000, complexidade: 6, pesoBase: 25000, cargaMax: 8000, hpRef: 70000, velTeto: 22, refRazao: 1.8, tripulacao: 1100, autonomiaDias: 60, alcance: 9500, escala: 2.5, aeronaves: 6, helis: 25, drones: 30, tropas: 1800, lcac: 4 },
+    { id: "TRANS", tolerancia: 3, nome: "Transporte (carga / apoio logístico)", custo: 80000000, complexidade: 2, pesoBase: 16000, cargaMax: 30000, hpRef: 25000, velTeto: 20, refRazao: 0.8, tripulacao: 40, autonomiaDias: 60, alcance: 10000, escala: 1.5, aeronaves: 0, helis: 2, drones: 2, tropas: 1500, lcac: 0 },
+  ]},
+  doutrina: { label: "Doutrina", type: "select", options: ["França","EUA","Rússia","Reino Unido","Alemanha/UE","Itália","China","Suécia","Israel"] },
+  variante: { label: "Variante", type: "select", options: ["Nacional","Exportação","Dedicado"] },
+  nome: { label: "Nome da Unidade", type: "text" },
+  quantidade: { label: "Quantidade de Unidades", type: "number", min: 1, max: 1000, valor: 1 },
+};
+
+const PROPULSAO = {
+  motor: { label: "Tipo de Propulsão", options: [
+    // custoPorHP / pesoPorHP (t por HP): máquinas maiores custam e pesam mais; hpMax = limite realista
+    { nome: "Diesel", custoPorHP: 250, pesoPorHP: 0.012, complexidade: 3, hpMax: 60000, velMult: 1.00, alcMult: 1.00, tipos: ["CORV","FF","TRANS","LPH","LHD"] },
+    { nome: "Diesel-Elétrico (submarino)", custoPorHP: 300, pesoPorHP: 0.015, complexidade: 4, hpMax: 15000, velMult: 1.00, alcMult: 1.00, tipos: ["SSK"] },
+    { nome: "Diesel-Elétrico + AIP (independente do ar)", custoPorHP: 600, pesoPorHP: 0.020, complexidade: 6, hpMax: 15000, velMult: 0.95, alcMult: 1.20, tecMin: 45, tipos: ["SSK"] },
+    { nome: "Turbina a Vapor", custoPorHP: 350, pesoPorHP: 0.010, complexidade: 4, hpMax: 300000, velMult: 1.00, alcMult: 0.80, tipos: ["CV","LPH","LHD","TRANS"] },
+    { nome: "Turbina a Gás (COGAG)", custoPorHP: 400, pesoPorHP: 0.004, complexidade: 4, hpMax: 120000, velMult: 1.05, alcMult: 0.70, tipos: ["CG","DD","FF","CORV","LPH","LHD"] },
+    { nome: "Eletropropulsão Integrada", custoPorHP: 700, pesoPorHP: 0.008, complexidade: 6, hpMax: 120000, velMult: 1.00, alcMult: 1.10, tecMin: 65, tipos: ["CV","CG","DD","FF","CORV","LPH","LHD","TRANS"] },
+    { nome: "Nuclear (reator PWR)", custoPorHP: 4000, pesoPorHP: 0.030, complexidade: 8, hpMax: 300000, velMult: 1.05, alcMult: 1.00, ilimitado: true, tipos: ["CV","CG","SSN"] },
+  ]},
+};
+
+const ESTRUTURA = {
+  material: { label: "Material do Casco", escalado: true, options: [
+    // prof = profundidade operacional do submarino (m)
+    { nome: "Aço Naval (HY-80)", custo: 25000000, peso: 500, complexidade: 2, cargaMult: 1.00, velMult: 1.00, prof: 350, tipos: TODOS_TIPOS },
+    { nome: "Aço de Alta Resistência (HY-100 / HY-130)", custo: 45000000, peso: 600, complexidade: 3, cargaMult: 1.05, velMult: 1.00, prof: 450, tecMin: 20, tipos: TODOS_TIPOS },
+    { nome: "Alumínio (superestrutura leve)", custo: 20000000, peso: 250, complexidade: 2, cargaMult: 0.95, velMult: 1.03, prof: 250, tipos: ["FF","CORV","LPH","TRANS","SSK"] },
+    { nome: "Titânio", custo: 90000000, peso: 300, complexidade: 5, cargaMult: 1.10, velMult: 1.02, prof: 600, tecMin: 15, tipos: ["SSN","SSK"] },
+    { nome: "Composite", custo: 70000000, peso: 200, complexidade: 5, cargaMult: 1.08, velMult: 1.03, prof: 250, tecMin: 55, tipos: ["CORV","FF","DD","SSK"] },
+  ]},
+  casco: { label: "Forma do Casco", escalado: true, options: [
+    { nome: "Casco Convencional (deslocamento)", custo: 10000000, peso: 0, complexidade: 1, velMult: 1.00, tipos: SUPERF },
+    { nome: "Casco de Alta Velocidade (semi-planante)", custo: 25000000, peso: 40, complexidade: 3, velMult: 1.10, tipos: ["CORV","FF"] },
+    { nome: "Casco Único", custo: 10000000, peso: 0, complexidade: 2, velMult: 1.00, tipos: SUBS },
+    { nome: "Casco Duplo (maior reserva de flutuação)", custo: 30000000, peso: 600, complexidade: 4, velMult: 0.97, tipos: SUBS },
+  ]},
+  estabilizadores: { label: "Estabilizadores / Aletas Ativas", escalado: true, options: [ nao(), sim(8000000, 2, 40, { tipos: SUPERF }) ] },
+  conves: { label: "Convés de Voo e Hangar", escalado: true, options: [
+    { nome: "Nenhum", custo: 0, complexidade: 0 },
+    { nome: "Plataforma para 1 helicóptero", custo: 6000000, complexidade: 2, peso: 30, tipos: ["CORV","FF","DD","CG","TRANS"] },
+    { nome: "Plataforma + Hangar (helicópteros)", custo: 15000000, complexidade: 3, peso: 90, tipos: ["CORV","FF","DD","CG","TRANS"] },
+    { nome: "Convés de Voo Corrido + Hangar (helicópteros / STOVL)", custo: 90000000, complexidade: 5, peso: 1200, tipos: ["LPH","LHD","CV"] },
+    { nome: "Ski-jump (STOBAR)", custo: 140000000, complexidade: 6, peso: 1500, tipos: ["CV"] },
+    { nome: "Convés Angular com Catapultas (CATOBAR)", custo: 260000000, complexidade: 8, peso: 2500, tipos: ["CV"] },
+  ]},
+  doca: { label: "Doca Alagável (embarcações de desembarque)", escalado: true, options: [ nao(), sim(60000000, 5, 1500, { tipos: ["LHD"] }) ] },
+  helice: { label: "Hélices / Propulsores", escalado: true, options: [
+    { nome: "Hélice Convencional", custo: 8000000, peso: 80, complexidade: 1, velMult: 1.00 },
+    { nome: "Hélice Skewed (silenciosa)", custo: 12000000, peso: 90, complexidade: 2, velMult: 1.00, tecMin: 20 },
+    { nome: "Pump-jet (propulsor encapsulado)", custo: 25000000, peso: 120, complexidade: 4, velMult: 0.98, tecMin: 45, tipos: ["SSN","SSK","DD","CG"] },
+    { nome: "Propulsores Azimutais", custo: 30000000, peso: 150, complexidade: 4, velMult: 1.02, tecMin: 55, tipos: SUPERF },
+  ]},
+  nbc: { label: "Cidadela NBC (proteção química/biológica/nuclear)", escalado: true, options: [ nao(), sim(15000000, 3, 100, { tipos: SUPERF }) ] },
+  sistemaCombustivel: { label: "Combustível e Provisões", escalado: true, options: [
+    { nome: "Tanques Padrão", custo: 6000000, complexidade: 1, peso: 0, alcMult: 1.0, cargaFracao: 0 },
+    { nome: "Tanques Ampliados (longo alcance)", custo: 12000000, complexidade: 2, peso: 150, alcMult: 1.4, cargaFracao: 0.05 },
+  ]},
+  reabastecimentoMar: { label: "Reabastecimento no Mar", escalado: true, options: [
+    { nome: "Nenhum", custo: 0, complexidade: 0 },
+    { nome: "Receptor (recebe combustível em movimento)", custo: 4000000, complexidade: 2, peso: 30, tipos: SUPERF },
+    { nome: "Fornecedor (navio-tanque / apoio)", custo: 20000000, complexidade: 4, peso: 250, tipos: ["TRANS"] },
+  ]},
+};
+
+const PROTECAO = {
+  blindagem: { label: "Blindagem", escalado: true, options: [
+    { nome: "Nenhuma", custo: 0, complexidade: 0 },
+    { nome: "Proteção de Paióis (Kevlar / aço)", custo: 15000000, complexidade: 2, peso: 150, tipos: COMBATENTES },
+    { nome: "Cidadela Blindada (CIC, máquinas, paióis)", custo: 45000000, complexidade: 4, peso: 500, tipos: ["CG","DD","LHD","CV"] },
+    { nome: "Blindagem do Convés de Voo e Paióis de Aviação", custo: 80000000, complexidade: 5, peso: 1200, tipos: ["CV","LHD"] },
+  ]},
+  protecaoSubmarina: { label: "Proteção Submarina (anti-torpedo)", escalado: true, options: [
+    { nome: "Nenhuma", custo: 0, complexidade: 0 },
+    { nome: "Cinto Anti-Torpedo Multicamada", custo: 60000000, complexidade: 5, peso: 900, tipos: ["CV","LHD","LPH"] },
+    { nome: "Revestimento Reforçado de Casco Resistente", custo: 40000000, complexidade: 4, peso: 300, tecMin: 30, tipos: SUBS },
+  ]},
+  antiTorpedo: { label: "Contramedidas Anti-Torpedo", escalado: true, options: [
+    { nome: "Nenhuma", custo: 0, complexidade: 0 },
+    { nome: "Isca Rebocada (tipo Nixie)", custo: 5000000, complexidade: 3, peso: 10, tipos: SUPERF },
+    { nome: "Isca Rebocada + Lançadores (SSTD)", custo: 18000000, complexidade: 5, peso: 25, tecMin: 45, tipos: SUPERF },
+    { nome: "Lançadores de Contramedidas Acústicas", custo: 6000000, complexidade: 3, peso: 8, tipos: SUBS },
+  ]},
+  controleAvarias: { label: "Compartimentação e Controle de Avarias", escalado: true, options: [
+    { nome: "Padrão", custo: 8000000, complexidade: 1 },
+    { nome: "Reforçada (mais anteparas estanques)", custo: 25000000, complexidade: 3, peso: 200 },
+    { nome: "Automatizada (monitoramento avançado)", custo: 60000000, complexidade: 5, peso: 120, tecMin: 60 },
+  ]},
+  protecaoIncendio: { label: "Proteção contra Incêndio", escalado: true, options: [
+    { nome: "Manual", custo: 1500000, complexidade: 1 },
+    { nome: "Assistida", custo: 4000000, complexidade: 2 },
+    { nome: "Automática", custo: 9000000, complexidade: 3, tecMin: 10 },
+  ]},
+  monitoramento: { label: "Monitoramento de Componentes", escalado: true, options: [
+    { nome: "Manual", custo: 2000000, complexidade: 1 },
+    { nome: "Alerta Antecipado", custo: 5000000, complexidade: 2 },
+    { nome: "Eletrônica", custo: 9000000, complexidade: 3, tecMin: 30 },
+    { nome: "Automática (reduz a tripulação)", custo: 15000000, complexidade: 4, tecMin: 60 },
+  ]},
+};
+
+const STEALTH = {
+  assinaturaAcustica: { label: "Assinatura Acústica", escalado: true, options: [
+    { nome: "Padrão (sem tratamento)", custo: 0, complexidade: 0, velPenal: 0 },
+    { nome: "Montagem Elástica + Isolamento de Máquinas", custo: 20000000, complexidade: 3, peso: 100, velPenal: 0 },
+    { nome: "Cortina de Bolhas (Prairie-Masker)", custo: 10000000, complexidade: 3, peso: 40, velPenal: 0, tecMin: 20, tipos: SUPERF },
+    { nome: "Revestimento Anecóico", custo: 30000000, complexidade: 4, peso: 150, velPenal: 0.01, tecMin: 20, tipos: SUBS },
+    { nome: "Silenciamento Avançado (anecóico + bombas silenciosas)", custo: 120000000, complexidade: 7, peso: 250, velPenal: 0.02, tecMin: 55, tipos: SUBS },
+  ]},
+  assinaturaRadar: { label: "Assinatura de Radar", escalado: true, options: [
+    { nome: "Padrão", custo: 0, complexidade: 0, velPenal: 0 },
+    { nome: "Superestrutura Facetada (RCS reduzida)", custo: 40000000, complexidade: 4, peso: 60, velPenal: 0.01, tecMin: 40, tipos: COMBATENTES },
+    { nome: "RCS Reduzida + Material Absorvente", custo: 100000000, complexidade: 6, peso: 120, velPenal: 0.01, tecMin: 60, tipos: COMBATENTES },
+    { nome: "Casco Furtivo Avançado", custo: 200000000, complexidade: 8, peso: 200, velPenal: 0.02, tecMin: 80, tipos: ["CG","DD","FF","CORV","LHD"] },
+  ]},
+  assinaturaIR: { label: "Assinatura Infravermelha", escalado: true, options: [
+    { nome: "Padrão", custo: 0, complexidade: 0, velPenal: 0 },
+    { nome: "Supressor de Escapamento (IRSS)", custo: 12000000, complexidade: 3, peso: 40, velPenal: 0.01, tecMin: 25, tipos: SUPERF },
+  ]},
+};
+
+const ARMAMENTO = {
+  // ---- artilharia naval ----
+  canhaoNaval: { label: "Canhão Principal", options: [
+    { nome: "Nenhum", custo: 0, complexidade: 0 },
+    { nome: "Canhão 40 mm", custo: 1000000, complexidade: 2, peso: 3, tipos: ["CV","CG","DD","FF","CORV","LPH","LHD","TRANS"] },
+    { nome: "Canhão 57 mm", custo: 2000000, complexidade: 3, peso: 7, tipos: ["CORV","FF","DD","CG"] },
+    { nome: "Canhão 76 mm", custo: 3000000, complexidade: 3, peso: 8, tipos: ["CORV","FF","DD","CG","LHD"] },
+    { nome: "Canhão 100 mm", custo: 4000000, complexidade: 4, peso: 24, tipos: ["FF","DD","CG"] },
+    { nome: "Canhão 127 mm (5 polegadas)", custo: 6000000, complexidade: 5, peso: 30, tipos: ["DD","CG","LHD"] },
+    { nome: "Canhão 155 mm de longo alcance (AGS)", custo: 40000000, complexidade: 8, peso: 100, tecMin: 85, tipos: ["DD","CG"] },
+  ]},
+  municaoCanhao: { label: "Munição do Canhão (tiros)", type: "quantidade", custoUnitario: 1500, pesoUnitario: 0.0155, complexidadeUnitaria: 0.001,
+    pesoPorSel: { key: "canhaoNaval", map: { "Canhão 40 mm": 0.0009, "Canhão 57 mm": 0.0032, "Canhão 76 mm": 0.0066, "Canhão 100 mm": 0.0155, "Canhão 127 mm (5 polegadas)": 0.031, "Canhão 155 mm de longo alcance (AGS)": 0.1 } },
+    tipos: SUPERF, requer: { key: "canhaoNaval" }, ref: "Projétil de 127 mm ≈ 31 kg; de 76 mm ≈ 6,3 kg" },
+  ciws: { label: "CIWS — Defesa de Ponto 20/30 mm (unid.)", type: "quantidade", custoUnitario: 5000000, pesoUnitario: 6, complexidadeUnitaria: 4, tipos: SUPERF, ref: "Phalanx ≈ 6 t; Goalkeeper ≈ 10 t" },
+  ram: { label: "Lançador RAM de Defesa de Ponto (unid.)", type: "quantidade", custoUnitario: 4000000, pesoUnitario: 5.8, complexidadeUnitaria: 3, tecMin: 20, tipos: SUPERF, ref: "Lançador RAM Mk 31 (21 mísseis) ≈ 5,7 t" },
+  armaLeve: { label: "Canhões / Metralhadoras Leves Remotas (unid.)", type: "quantidade", custoUnitario: 500000, pesoUnitario: 0.5, complexidadeUnitaria: 1, tipos: SUPERF },
+  // ---- mísseis em lançadores verticais ----
+  lancadorVLS: { label: "Lançador Vertical (VLS)", options: [
+    { nome: "Nenhum", custo: 0, complexidade: 0 },
+    { nome: "VLS de 8 células", custo: 15000000, complexidade: 4, peso: 30, slots: 8, tipos: ["CV","CORV","FF","DD","CG","LHD"] },
+    { nome: "VLS de 32 células", custo: 60000000, complexidade: 5, peso: 100, slots: 32, tipos: ["FF","DD","CG"] },
+    { nome: "VLS de 64 células", custo: 110000000, complexidade: 6, peso: 200, slots: 64, tipos: ["DD","CG"] },
+    { nome: "VLS de 96 células", custo: 160000000, complexidade: 7, peso: 300, slots: 96, tipos: ["DD","CG"] },
+    { nome: "VLS de 128 células", custo: 210000000, complexidade: 8, peso: 400, slots: 128, tecMin: 30, tipos: ["CG"] },
+  ]},
+  samCurto: { label: "Míssil AA Curto Alcance (unid.)", type: "quantidade", custoUnitario: 900000, pesoUnitario: 0.23, complexidadeUnitaria: 0.4, miraKey: "samCurtoMira", slotPeso: 0.25,
+    pesoPorMira: { "Radar Semiativo (Sea Sparrow)": 0.23, "Radar Ativo (ESSM / VL MICA)": 0.29, "Radar Ativo Avançado (CAMM-ER / Aster 15)": 0.31 },
+    tipos: SUPERF, requer: { key: "lancadorVLS" }, slot: "lancadorVLS", ref: "Sea Sparrow ≈ 230 kg; ESSM ≈ 280 kg (4 por célula)" },
+  samCurtoMira: { label: "Guiagem AA Curto Alcance", type: "select", miraDe: ["samCurto"], options: ["Radar Semiativo (Sea Sparrow)","Radar Ativo (ESSM / VL MICA)","Radar Ativo Avançado (CAMM-ER / Aster 15)"],
+    tecMinOpcao: { "Radar Ativo (ESSM / VL MICA)": 50, "Radar Ativo Avançado (CAMM-ER / Aster 15)": 70 } },
+  samLongo: { label: "Míssil AA Médio/Longo Alcance (unid.)", type: "quantidade", custoUnitario: 1500000, pesoUnitario: 1.5, complexidadeUnitaria: 1, miraKey: "samLongoMira", slotPeso: 1,
+    pesoPorMira: { "Semiativo (SM-1 / SM-2 MR)": 0.7, "Comando + Semiativo (SM-2 ER)": 1.5, "Ativo Avançado (SM-6 / Aster 30)": 1.5, "Interceptador Antibalístico (SM-3)": 1.5 },
+    tipos: ["CV","CG","DD","FF","LHD"], requer: { key: "lancadorVLS" }, slot: "lancadorVLS", ref: "SM-2 MR ≈ 0,7 t; SM-2 ER ≈ 1,5 t" },
+  samLongoMira: { label: "Guiagem AA Médio/Longo Alcance", type: "select", miraDe: ["samLongo"], options: ["Semiativo (SM-1 / SM-2 MR)","Comando + Semiativo (SM-2 ER)","Ativo Avançado (SM-6 / Aster 30)","Interceptador Antibalístico (SM-3)"],
+    tecMinOpcao: { "Comando + Semiativo (SM-2 ER)": 15, "Ativo Avançado (SM-6 / Aster 30)": 85, "Interceptador Antibalístico (SM-3)": 80 } },
+  tomahawk: { label: "Míssil de Cruzeiro (unid.)", type: "quantidade", custoUnitario: 1200000, pesoUnitario: 1.45, complexidadeUnitaria: 2, slotPeso: 1, tipos: ["CG","DD"], requer: { key: "lancadorVLS" }, slot: "lancadorVLS", ref: "Tomahawk ≈ 1,45 t" },
+  asroc: { label: "Míssil Antissubmarino Lançado (unid.)", type: "quantidade", custoUnitario: 500000, pesoUnitario: 0.45, complexidadeUnitaria: 1, slotPeso: 1, tipos: ["CG","DD","FF"], requer: { key: "lancadorVLS" }, slot: "lancadorVLS", ref: "ASROC ≈ 0,45 t" },
+  // ---- mísseis antinavio de superfície ----
+  lancadorAntiNavio: { label: "Lançador de Mísseis Antinavio", options: [
+    { nome: "Nenhum", custo: 0, complexidade: 0 },
+    { nome: "Lançador Compacto (4 mísseis)", custo: 3000000, complexidade: 3, peso: 5, slots: 4, tipos: ["CORV","FF","LPH","LHD"] },
+    { nome: "Lançador Duplo (8 mísseis)", custo: 6000000, complexidade: 4, peso: 12, slots: 8, tipos: ["FF","DD","CG","CV","CORV"] },
+  ]},
+  antiNavio: { label: "Míssil Antinavio (unid.)", type: "quantidade", custoUnitario: 1200000, pesoUnitario: 0.69, complexidadeUnitaria: 1.5, miraKey: "antiNavioMira",
+    pesoPorMira: { "Subsônico — Radar Ativo (Harpoon / Exocet)": 0.69, "Supersônico — Radar Ativo (Moskit / Brahmos)": 3.9, "Furtivo Subsônico — Imagem IR (NSM)": 0.41, "Hipersônico": 3.0 },
+    tipos: SUPERF, requer: { key: "lancadorAntiNavio" }, slot: "lancadorAntiNavio", ref: "Harpoon ≈ 0,69 t; Brahmos ≈ 3 t; NSM ≈ 0,41 t" },
+  antiNavioMira: { label: "Tipo de Míssil Antinavio", type: "select", miraDe: ["antiNavio"], options: ["Subsônico — Radar Ativo (Harpoon / Exocet)","Supersônico — Radar Ativo (Moskit / Brahmos)","Furtivo Subsônico — Imagem IR (NSM)","Hipersônico"],
+    tecMinOpcao: { "Supersônico — Radar Ativo (Moskit / Brahmos)": 30, "Furtivo Subsônico — Imagem IR (NSM)": 70, "Hipersônico": 95 } },
+  // ---- torpedos de superfície ----
+  lancadorTorpedoLeve: { label: "Tubos de Torpedo Leve", options: [
+    { nome: "Nenhum", custo: 0, complexidade: 0 },
+    { nome: "Tubos Triplos Mk 32 (6 torpedos)", custo: 1500000, complexidade: 3, peso: 3, slots: 6, tipos: ["CV","CG","DD","FF","CORV","LPH","LHD"] },
+  ]},
+  torpedoLeve: { label: "Torpedo Leve (unid.)", type: "quantidade", custoUnitario: 800000, pesoUnitario: 0.25, complexidadeUnitaria: 0.8, tipos: SUPERF, requer: { key: "lancadorTorpedoLeve" }, slot: "lancadorTorpedoLeve", ref: "Mk 46 ≈ 0,23 t; Mk 54 ≈ 0,27 t" },
+  // ---- submarinos ----
+  lancadorTubos: { label: "Tubos de Torpedo (533 mm)", options: [
+    { nome: "Nenhum", custo: 0, complexidade: 0 },
+    { nome: "6 tubos (paiol de 18 armas)", custo: 12000000, complexidade: 4, peso: 40, slots: 18, tipos: ["SSK"] },
+    { nome: "4 tubos (paiol de 26 armas)", custo: 14000000, complexidade: 4, peso: 50, slots: 26, tipos: ["SSN"] },
+    { nome: "8 tubos (paiol de 50 armas)", custo: 30000000, complexidade: 6, peso: 80, slots: 50, tecMin: 25, tipos: ["SSN"] },
+  ]},
+  torpedoPesado: { label: "Torpedo Pesado (unid.)", type: "quantidade", custoUnitario: 3000000, pesoUnitario: 1.6, complexidadeUnitaria: 1.5, tipos: SUBS, requer: { key: "lancadorTubos" }, slot: "lancadorTubos", ref: "Mk 48 ≈ 1,76 t" },
+  antiNavioSub: { label: "Míssil Antinavio Submarino (unid.)", type: "quantidade", custoUnitario: 1300000, pesoUnitario: 0.69, complexidadeUnitaria: 1.5, tipos: SUBS, requer: { key: "lancadorTubos" }, slot: "lancadorTubos", ref: "Sub-Harpoon ≈ 0,69 t" },
+  cruzeiroSub: { label: "Míssil de Cruzeiro Submarino (unid.)", type: "quantidade", custoUnitario: 1200000, pesoUnitario: 1.45, complexidadeUnitaria: 2, tipos: ["SSN"], requer: { key: "lancadorTubos" }, slot: "lancadorTubos", ref: "Tomahawk ≈ 1,45 t" },
+  minas: { label: "Minas Navais (unid.)", type: "quantidade", custoUnitario: 200000, pesoUnitario: 0.8, complexidadeUnitaria: 0.2, tipos: ["SSN","SSK","CORV","FF"], ref: "Mina Mk 67 ≈ 0,75 t" },
+};
+
+const SENSORES = {
+  sistemaCombate: { label: "Sistema de Combate (CIC)", options: [
+    { nome: "Mesa de Plotagem Manual", custo: 3000000, complexidade: 1 },
+    { nome: "Sistema de Combate Digital", custo: 40000000, complexidade: 4, peso: 30, tecMin: 10 },
+    { nome: "Sistema Integrado tipo Aegis", custo: 180000000, complexidade: 7, peso: 60, tecMin: 25, tipos: ["CG","DD","CV","FF","LHD"] },
+    { nome: "Sistema Integrado com Engajamento Cooperativo (CEC)", custo: 300000000, complexidade: 9, peso: 80, tecMin: 70, tipos: ["CG","DD","CV","FF","LHD","SSN"] },
+  ]},
+  radarBusca: { label: "Radar de Busca", options: [
+    { nome: "Nenhum", custo: 0, complexidade: 0 },
+    { nome: "Radar de Navegação e Busca de Superfície", custo: 2000000, complexidade: 1, peso: 5, tipos: SUPERF },
+    { nome: "Radar de Busca Aérea 2D", custo: 15000000, complexidade: 3, peso: 25, tipos: SUPERF },
+    { nome: "Radar de Busca 3D de Longo Alcance", custo: 35000000, complexidade: 5, peso: 40, tecMin: 15, tipos: ["CV","CG","DD","FF","LHD","LPH"] },
+    { nome: "Radar de Matriz Faseada Passiva (tipo SPY-1)", custo: 90000000, complexidade: 7, peso: 150, tecMin: 25, tipos: ["CG","DD","CV"] },
+    { nome: "Radar AESA Multifunção", custo: 140000000, complexidade: 8, peso: 120, tecMin: 75, tipos: ["CG","DD","FF","CV","LHD"] },
+  ]},
+  radarFogo: { label: "Radar de Direção de Tiro / Iluminação", options: [
+    { nome: "Nenhum", custo: 0, complexidade: 0 },
+    { nome: "Radar de Direção de Tiro (canhões)", custo: 8000000, complexidade: 3, peso: 10, tipos: SUPERF },
+    { nome: "Iluminadores de Mísseis", custo: 20000000, complexidade: 4, peso: 20, tecMin: 15, tipos: ["CV","CG","DD","FF","LHD"] },
+  ]},
+  sonarCasco: { label: "Sonar de Casco / Proa", options: [
+    { nome: "Nenhum", custo: 0, complexidade: 0 },
+    { nome: "Sonar de Casco Ativo (média frequência)", custo: 8000000, complexidade: 3, peso: 40, tipos: SUPERF },
+    { nome: "Sonar de Casco de Baixa Frequência", custo: 25000000, complexidade: 5, peso: 60, tecMin: 40, tipos: ["CG","DD","FF","CORV"] },
+    { nome: "Sonar de Proa Esférico (passivo + ativo)", custo: 35000000, complexidade: 5, peso: 80, tipos: SUBS },
+    { nome: "Sonar Esférico + Matriz de Flanco", custo: 70000000, complexidade: 7, peso: 120, tecMin: 40, tipos: SUBS },
+  ]},
+  sonarRebocado: { label: "Sonar Rebocado", options: [
+    { nome: "Nenhum", custo: 0, complexidade: 0 },
+    { nome: "Matriz Rebocada de Superfície", custo: 20000000, complexidade: 5, peso: 30, tecMin: 20, tipos: ["CG","DD","FF","CORV"] },
+    { nome: "Matriz Rebocada de Submarino", custo: 25000000, complexidade: 5, peso: 25, tecMin: 10, tipos: SUBS },
+    { nome: "Matriz Rebocada de Baixa Frequência (longo alcance)", custo: 50000000, complexidade: 7, peso: 40, tecMin: 45, tipos: ["DD","FF","SSN","SSK"] },
+  ]},
+  periscopio: { label: "Periscópios e Mastros (submarinos)", options: [
+    { nome: "Nenhum", custo: 0, complexidade: 0 },
+    { nome: "Periscópio Óptico", custo: 2000000, complexidade: 2, peso: 3, tipos: SUBS },
+    { nome: "Periscópio + Imagem Térmica", custo: 6000000, complexidade: 3, peso: 5, tecMin: 25, tipos: SUBS },
+    { nome: "Mastros Eletro-ópticos (sem penetração no casco)", custo: 15000000, complexidade: 5, peso: 8, tecMin: 55, tipos: SUBS },
+  ]},
+  eletroOptica: { label: "Diretor Eletro-óptico (FLIR / laser)", options: [ nao(), sim(5000000, 3, 8, { tecMin: 25, tipos: SUPERF }) ] },
+  comunicacoes: { label: "Comunicações", escalado: true, options: [
+    { nome: "Rádio Básico", custo: 1000000, complexidade: 1, peso: 5 },
+    { nome: "Satélite (SATCOM)", custo: 8000000, complexidade: 3, peso: 15, tecMin: 15 },
+    { nome: "Link Tático (tipo Link 11/16)", custo: 15000000, complexidade: 5, peso: 20, tecMin: 20 },
+    { nome: "Rede de Combate Integrada", custo: 40000000, complexidade: 7, peso: 30, tecMin: 70 },
+  ]},
+  navegacao: { label: "Navegação", escalado: true, options: [
+    { nome: "Radar de Navegação + Giro", custo: 1000000, complexidade: 1 },
+    { nome: "Navegação Inercial", custo: 6000000, complexidade: 3, peso: 10, tecMin: 10 },
+    { nome: "GPS + Inercial", custo: 9000000, complexidade: 3, peso: 10, tecMin: 30 },
+    { nome: "GPS Anti-Interferência + Cartas Digitais", custo: 14000000, complexidade: 5, peso: 12, tecMin: 65 },
+  ]},
+};
+
+const GUERRA = {
+  esm: { label: "Receptor de Alerta Eletrônico (ESM)", escalado: true, options: [ nao(), sim(8000000, 3, 10) ] },
+  jammer: { label: "Jamming de Radar e Comunicações", escalado: true, options: [ nao(), sim(15000000, 4, 20, { tipos: SUPERF }) ] },
+  chaff: { label: "Lançadores de Chaff e Flares", escalado: true, options: [ nao(), sim(3000000, 2, 15, { tipos: SUPERF }) ] },
+  decoyAtivo: { label: "Isca Ativa Antimíssil (tipo Nulka)", escalado: true, options: [ nao(), sim(12000000, 4, 15, { tecMin: 45, tipos: SUPERF }) ] },
+  dazzler: { label: "Laser Dazzler / Arma Direcionada Leve", escalado: true, options: [ nao(), sim(25000000, 5, 20, { tecMin: 70, tipos: SUPERF }) ] },
+  gerenciamentoDefesas: { label: "Gerenciamento de Múltiplas Defesas", escalado: true, options: [ nao(), sim(10000000, 2, 0, { tecMin: 30 }) ] },
+  automacaoIntegrada: { label: "Automação Integrada (requer Gerenciamento)", escalado: true, options: [ nao(), sim(30000000, 4, 0, { tecMin: 55 }) ] },
+};
+
+const TRANSPORTE = {
+  aeronaves: { label: "Aeronaves de Asa Fixa Embarcadas", type: "number", min: 0, max: 100, valor: 0, maxPorModelo: "aeronaves", pesoUnidade: 15, requer: { key: "conves", nomes: CONV_AERO } },
+  helis: { label: "Helicópteros Embarcados", type: "number", min: 0, max: 40, valor: 0, maxPorModelo: "helis", pesoUnidade: 8, requer: { key: "conves" } },
+  drones: { label: "Drones Embarcados", type: "number", min: 0, max: 40, valor: 0, maxPorModelo: "drones", pesoUnidade: 0.5, requer: { key: "conves" } },
+  tropas: { label: "Fuzileiros / Tropas Embarcadas", type: "number", min: 0, max: 2000, valor: 0, maxPorModelo: "tropas", pesoUnidade: 0.1 },
+  lcac: { label: "Embarcações de Desembarque (LCAC)", type: "number", min: 0, max: 6, valor: 0, maxPorModelo: "lcac", pesoUnidade: 90, requer: { key: "doca", nomes: ["SIM"] } },
+  cargaExtra: { label: "Carga / Veículos Transportados (t)", type: "number", min: 0, max: 40000, valor: 0, pesoUnidade: 1 },
+};
+
+const GERACAO = {
+  geracao: { label: "Geração", options: [
+    { nome: "4.0", custo: 0, complexidade: 0,  custoMult: 1.00, desempenho: 0,  confPenal: 0,  velMult: 1.00, nota: "base" },
+    { nome: "4.5", custo: 0, complexidade: 6,  custoMult: 1.15, desempenho: 6,  confPenal: 5,  velMult: 1.02, nota: "×1,15 preço" },
+    { nome: "5.0", custo: 0, complexidade: 12, custoMult: 1.40, desempenho: 12, confPenal: 10, velMult: 1.04, nota: "×1,40 preço" },
+    { nome: "5.5", custo: 0, complexidade: 20, custoMult: 1.70, desempenho: 18, confPenal: 16, velMult: 1.06, nota: "×1,70 preço" },
+    { nome: "6.0", custo: 0, complexidade: 30, custoMult: 2.10, desempenho: 25, confPenal: 22, velMult: 1.08, nota: "×2,10 preço" },
+  ]},
+};
+
+const EXPERIMENTAL = {
+  experimental: { label: "Projeto Experimental", options: [
+    { nome: "NÃO", custo: 0, complexidade: 0, nota: "—" },
+    { nome: "SIM", custo: 0, complexidade: 0, nota: "×2 preço" },
+  ]},
+};
+
+const state = {};
+let nivelTecnologico = 40;
+const ROWS = {};
+let aplicando = false;
+let confiabilidadeManual = null;
+let pontosInvestidos = 0;
+let confiabilidadeBaseAtual = 10;
+let refsConfiab = {};
+let resetHP = function(){};
+
+function money(n){ return "$" + Math.round(n).toLocaleString("pt-BR"); }
+function r1(n){ return Math.round(n*100)/100; }
+function fmtT(n){ return n < 10 ? n.toLocaleString("pt-BR",{maximumFractionDigits:2}) : n < 1000 ? n.toLocaleString("pt-BR",{maximumFractionDigits:1}) : Math.round(n).toLocaleString("pt-BR"); }
+const fmtKg = fmtT;
+// o nível tecnológico 40 equivale a ~1992; 100, aos dias de hoje (~2026)
+function anoDoTec(t){ return Math.round(1969 + 0.575 * t); }
+function modeloId(){ return state.modelo ? state.modelo.id : "MBT"; }
+
+// devolve o motivo do bloqueio (texto) ou "" se a opção está liberada
+function bloqueio(o){
+  if (!o) return "";
+  if (o.tipos && o.tipos.indexOf(modeloId()) < 0) return "não se aplica a este tipo";
+  if (o.tecMin && nivelTecnologico < o.tecMin) return "requer nível tec. " + o.tecMin;
+  return "";
+}
+
+function pesoUnit(f){
+  if (f.pesoPorMira && f.miraKey){
+    const m = state[f.miraKey + "_valor"];
+    if (f.pesoPorMira[m] != null) return f.pesoPorMira[m];
+  }
+  if (f.pesoPorSel){
+    const o = state[f.pesoPorSel.key];
+    if (o && f.pesoPorSel.map[o.nome] != null) return f.pesoPorSel.map[o.nome];
+  }
+  return f.pesoUnitario || 0;
+}
+const fmtPeso = fmtT;
+
+function renderGroup(containerId, config){
+  const container = document.getElementById(containerId);
+  const sub = document.createElement("div");
+  sub.className = "sub";
+  container.appendChild(sub);
+
+  for (const key in config){
+    const f = config[key];
+    const row = document.createElement("div");
+    row.className = "field";
+    const label = document.createElement("label");
+    label.textContent = f.label;
+    if (f.ref) label.title = f.ref;
+    row.dataset.key = key;
+    row.appendChild(label);
+    const readout = document.createElement("span");
+    readout.className = "readout";
+
+    if (f.type === "text"){
+      const input = document.createElement("input");
+      input.type = "text";
+      input.oninput = () => { state[key + "_texto"] = input.value; recalc(); };
+      row.append(input, readout);
+    } else if (f.type === "number"){
+      const input = document.createElement("input");
+      input.type = "number"; input.min = f.min; input.max = f.max; input.value = f.valor;
+      state[key + "_qtd"] = f.valor;
+      input.oninput = () => { state[key + "_qtd"] = Number(input.value) || 0; recalc(); };
+      row.append(input, readout);
+      ROWS[key] = { kind: "num", row, f, input, readout };
+    } else if (f.type === "quantidade"){
+      const input = document.createElement("input");
+      input.type = "number"; input.min = 0; input.value = 0;
+      state[key + "_qtd"] = 0;
+      const update = () => {
+        const qtd = Number(input.value) || 0;
+        const pu = pesoUnit(f);
+        state[key + "_qtd"] = qtd;
+        state[key] = { custo: qtd * f.custoUnitario, peso: qtd * pu, complexidade: qtd * f.complexidadeUnitaria };
+        readout.textContent = money(f.custoUnitario) + "/un · " + fmtPeso(pu) + " t";
+      };
+      input.oninput = () => { update(); recalc(); };
+      update();
+      row.append(input, readout);
+      ROWS[key] = { kind: "qtd", row, f, input, readout, update };
+    } else if (f.type === "select"){
+      const input = document.createElement("select");
+      f.options.forEach(opt => { const o = document.createElement("option"); o.value = opt; o.textContent = opt; input.appendChild(o); });
+      state[key + "_valor"] = f.options[0];
+      input.onchange = () => { state[key + "_valor"] = input.value; aplicarRestricoes(); recalc(); };
+      row.append(input, readout);
+      ROWS[key] = { kind: "str", row, f, input, readout };
+    } else {
+      const input = document.createElement("select");
+      f.options.forEach((opt, i) => { const o = document.createElement("option"); o.value = i; o.textContent = opt.nome; input.appendChild(o); });
+      state[key] = f.options[0];
+      const refresh = () => {
+        const o = f.options[input.value];
+        if (o.nota !== undefined){ readout.textContent = o.nota; return; }
+        let parts = [money((o.custo || 0))];
+        if (o.peso) parts.push(fmtT(o.peso) + " t");
+        readout.textContent = parts.join(" · ");
+      };
+      input.onchange = () => {
+        const m0 = state.motor;
+        state[key] = f.options[input.value]; refresh(); aplicarRestricoes();
+        if (key === "modelo" || key === "motor" || state.motor !== m0) resetHP();
+        recalc();
+      };
+      refresh();
+      row.append(input, readout);
+      ROWS[key] = { kind: "obj", row, f, input, readout, refresh };
+    }
+    container.appendChild(row);
+  }
+}
+
+// trava o que não faz sentido para o tipo de veículo escolhido ou que ainda não existe no nível tecnológico
+function aplicarRestricoes(){
+  if (aplicando) return;
+  aplicando = true;
+  try {
+    for (let pass = 0; pass < 5; pass++){
+      let mudou = false;
+      for (const key in ROWS){
+        const R = ROWS[key], f = R.f;
+        let travado = false;
+        if (R.kind === "obj"){
+          let livres = 0;
+          f.options.forEach((o, i) => {
+            const opt = R.input.options[i], m = bloqueio(o);
+            opt.disabled = !!m;
+            opt.textContent = o.nome + (m ? "  🔒 " + m : "");
+            if (!m) livres++;
+          });
+          if (bloqueio(f.options[R.input.value])){
+            const i = f.options.findIndex(o => !bloqueio(o));
+            if (i >= 0){ R.input.value = i; state[key] = f.options[i]; R.refresh(); mudou = true; }
+          }
+          travado = livres <= 1 && f.options.length > 1;
+        } else if (R.kind === "str"){
+          let livres = 0;
+          f.options.forEach((nome, i) => {
+            const opt = R.input.options[i];
+            const tec = f.tecMinOpcao && f.tecMinOpcao[nome];
+            const m = tec && nivelTecnologico < tec ? "requer nível tec. " + tec : "";
+            opt.disabled = !!m;
+            opt.textContent = nome + (m ? "  🔒 " + m : "");
+            if (!m) livres++;
+          });
+          if (R.input.options[R.input.selectedIndex].disabled){
+            const i = [...R.input.options].findIndex(o => !o.disabled);
+            if (i >= 0){ R.input.selectedIndex = i; state[key + "_valor"] = R.input.value; mudou = true; }
+          }
+          if (f.miraDe) travado = f.miraDe.every(k => bloqueio(TODOS_CAMPOS[k]) !== "");
+        } else if (R.kind === "qtd"){
+          let m = bloqueio(f);
+          if (!m && f.requer){
+            const s = state[f.requer.key], nome = s ? s.nome : "Nenhum";
+            const ok = f.requer.nomes ? f.requer.nomes.indexOf(nome) >= 0 : !/^Nenhum/.test(nome);
+            if (!ok) m = "depende de: " + TODOS_CAMPOS[f.requer.key].label;
+          }
+          if (m){
+            if (Number(R.input.value) > 0){ R.input.value = 0; R.update(); mudou = true; }
+            R.input.disabled = true; R.readout.textContent = "🔒 " + m; travado = true;
+          } else { R.input.disabled = false; R.update(); }
+        } else if (R.kind === "num" && f.maxPorModelo){
+          const max = (state.modelo && state.modelo[f.maxPorModelo]) || 0;
+          let m = max === 0 ? "este tipo não comporta" : "";
+          if (!m && f.requer){
+            const s = state[f.requer.key], nome = s ? s.nome : "Nenhum";
+            const ok = f.requer.nomes ? f.requer.nomes.indexOf(nome) >= 0 : !/^Nenhum/.test(nome);
+            if (!ok) m = "depende de: " + TODOS_CAMPOS[f.requer.key].label;
+          }
+          R.input.max = max;
+          if (m || Number(R.input.value) > max){
+            const novo = m ? 0 : max;
+            if (Number(R.input.value) !== novo){ R.input.value = novo; state[key + "_qtd"] = novo; mudou = true; }
+          }
+          R.input.disabled = !!m;
+          R.readout.textContent = m ? "🔒 " + m : "máx. " + max.toLocaleString("pt-BR");
+          travado = !!m;
+        }
+        R.row.classList.toggle("locked", travado);
+      }
+      if (!mudou) break;
+    }
+  } finally { aplicando = false; }
+}
+
+function renderNivelTecnologico(){
+  const container = document.getElementById("grupo-tecnologia");
+  const row = document.createElement("div");
+  row.className = "field";
+  const label = document.createElement("label");
+  label.textContent = "Nível Tecnológico";
+  const input = document.createElement("input");
+  input.type = "range"; input.min = 10; input.max = 100; input.value = nivelTecnologico;
+  const readout = document.createElement("span");
+  readout.className = "readout";
+  const txt = () => String(nivelTecnologico);
+  readout.textContent = txt();
+  input.oninput = () => {
+    nivelTecnologico = Number(input.value); readout.textContent = txt();
+    const m0 = state.motor;
+    aplicarRestricoes();
+    if (state.motor !== m0) resetHP();
+    recalc();
+  };
+  row.append(label, input, readout);
+  container.appendChild(row);
+}
+
+function renderMotorHP(){
+  const container = document.getElementById("grupo-propulsao");
+  const row = document.createElement("div");
+  row.className = "field";
+  const label = document.createElement("label");
+  label.textContent = "Potência do Motor (HP)";
+  const input = document.createElement("input");
+  input.type = "number"; input.min = 0; input.step = 1000;
+  const readout = document.createElement("span");
+  readout.className = "readout";
+  const warn = document.createElement("div");
+  warn.className = "warn";
+  const atualizar = () => {
+    const m = state.motor, v = Number(input.value) || 0;
+    state.motorHP = v;
+    readout.textContent = m && m.semMotor ? "rebocado" : "típico p/ este tipo: " + ((state.modelo && state.modelo.hpRef) || 0).toLocaleString("pt-BR");
+    if (m && !m.semMotor && v > m.hpMax){
+      warn.textContent = "⚠ " + v.toLocaleString("pt-BR") + " HP está muito acima do realista para " + m.nome + " (máximo coerente: " + m.hpMax.toLocaleString("pt-BR") + " HP). Confira o valor.";
+      warn.style.display = "block";
+    } else warn.style.display = "none";
+  };
+  resetHP = () => {
+    const m = state.motor;
+    input.value = m && m.semMotor ? 0 : Math.round((state.modelo ? state.modelo.hpRef : 0));
+    input.disabled = !!(m && m.semMotor);
+    atualizar();
+  };
+  input.oninput = () => { atualizar(); recalc(); };
+  row.append(label, input, readout);
+  const ref = container.querySelector('[data-key="motor"]');
+  if (ref) ref.after(row, warn); else { container.appendChild(row); container.appendChild(warn); }
+  resetHP();
+}
+
+function linhaCalculada(container, texto){
+  const row = document.createElement("div");
+  row.className = "field";
+  const label = document.createElement("label");
+  label.textContent = texto;
+  const val = document.createElement("div");
+  val.className = "calc-val";
+  row.appendChild(label);
+  row.appendChild(val);
+  row.appendChild(document.createElement("span"));
+  container.appendChild(row);
+  return val;
+}
+
+function renderConfiabilidade(){
+  const container = document.getElementById("grupo-confiabilidade");
+  const valBase = linhaCalculada(container, "Confiabilidade Base (calculada)");
+
+  const rowSlider = document.createElement("div");
+  rowSlider.className = "field";
+  const label = document.createElement("label");
+  label.textContent = "Confiabilidade Final (arraste)";
+  const slider = document.createElement("input");
+  slider.type = "range"; slider.min = 10; slider.max = 100; slider.value = 50;
+  const readoutSlider = document.createElement("span");
+  readoutSlider.className = "readout";
+  slider.oninput = () => { pontosInvestidos = Math.max(0, Number(slider.value) - confiabilidadeBaseAtual); recalc(); };
+  rowSlider.appendChild(label); rowSlider.appendChild(slider); rowSlider.appendChild(readoutSlider);
+  container.appendChild(rowSlider);
+
+  const valCusto = linhaCalculada(container, "Custo do Investimento em Confiabilidade");
+  const valDes = linhaCalculada(container, "Desempenho Estimado");
+
+  refsConfiab = { valBase, slider, readoutSlider, valCusto, valDes };
+}
+
+function custoPontoConfiabilidade(p, experimental){
+  if (experimental){
+    if (p <= 50) return 3000000;
+    if (p <= 70) return 5000000;
+    if (p <= 85) return 9000000;
+    if (p <= 95) return 18000000;
+    return 40000000;
+  }
+  if (p <= 70) return 100000;
+  if (p <= 85) return 220000;
+  if (p <= 95) return 550000;
+  return 1200000;
+}
+const TODOS_CAMPOS = Object.assign({}, IDENTIFICACAO, PROPULSAO, ESTRUTURA, PROTECAO, STEALTH, ARMAMENTO, SENSORES, GUERRA, TRANSPORTE, GERACAO, EXPERIMENTAL);
+const ARMAS_QTD = Object.keys(ARMAMENTO).filter(k => ARMAMENTO[k].type === "quantidade");
+// categorias da ficha
+[[ESTRUTURA,"mob"],[PROTECAO,"prot"],[STEALTH,"prot"],[ARMAMENTO,"arm"],[SENSORES,"sens"],[GUERRA,"guerra"]]
+  .forEach(([g,c]) => Object.keys(g).forEach(k => { g[k].cat = c; }));
+const SEM_VALOR = /^(NÃO|Nenhum|Nenhuma|Padrão.*|Sem .*)$/;
+const CAMPOS_OBJ = Object.keys(TODOS_CAMPOS).filter(k => !TODOS_CAMPOS[k].type && TODOS_CAMPOS[k].options && k !== "modelo" && k !== "motor" && k !== "geracao" && k !== "experimental");
+
+function complexidadeMaxima(chaves){
+  return chaves.reduce((s,k) => { const f = TODOS_CAMPOS[k]; return s + (f && f.options && typeof f.options[0] !== "string" ? Math.max(...f.options.map(o => o.complexidade || 0)) : 0); }, 0);
+}
+function complexidadeAtual(chaves){
+  return chaves.reduce((s,k) => s + (state[k] ? (state[k].complexidade || 0) : 0), 0);
+}
+
+function recalc(){
+  let custo = 0, pesoEstrutura = 0, pesoArmas = 0, complexidade = 0;
+  const modelo = state.modelo || IDENTIFICACAO.modelo.options[0];
+  const escala = modelo.escala || 1;
+  const motor = state.motor || PROPULSAO.motor.options[0];
+  const hpTotal = state.motorHP || 0;
+
+  custo += modelo.custo; complexidade += modelo.complexidade;
+  custo += hpTotal * (motor.custoPorHP || 0);
+  pesoEstrutura += hpTotal * (motor.pesoPorHP || 0);
+  complexidade += (motor.complexidade || 0) + (modelo.hpRef > 0 ? hpTotal / modelo.hpRef : 0) * 2;
+
+  CAMPOS_OBJ.forEach(key => {
+    const o = state[key]; if (!o) return;
+    const e = TODOS_CAMPOS[key].escalado ? escala : 1;
+    custo += (o.custo || 0) * e;
+    complexidade += o.complexidade || 0;
+    pesoEstrutura += (o.peso || 0) * e;
+  });
+
+  const slotUso = {};
+  ARMAS_QTD.forEach(k => {
+    const f = ARMAMENTO[k];
+    const q = state[k + "_qtd"] || 0;
+    const pu = pesoUnit(f);
+    if (state[k]){ state[k].peso = q * pu; custo += state[k].custo; complexidade += state[k].complexidade; }
+    pesoArmas += q * pu;
+    if (f.slot) slotUso[f.slot] = (slotUso[f.slot] || 0) + q * (f.slotPeso || 1);
+    const R = ROWS[k];
+    if (R && !R.input.disabled) R.readout.textContent = money(f.custoUnitario) + "/un · " + fmtPeso(pu) + " t";
+  });
+  let msgSlot = "";
+  Object.keys(slotUso).forEach(s => {
+    const cap = (state[s] && state[s].slots) || 0;
+    if (slotUso[s] > cap) msgSlot += " " + TODOS_CAMPOS[s].label + ": comporta " + cap + " posições, mas você carregou " + slotUso[s] + ".";
+  });
+
+  // ---- geração e experimental ----
+  const ger = state.geracao || { nome: "4.0", custoMult: 1, complexidade: 0, desempenho: 0, confPenal: 0, velMult: 1 };
+  const exp = !!(state.experimental && state.experimental.nome === "SIM");
+  complexidade += ger.complexidade;
+  if (exp) complexidade = (complexidade + 15) * 1.5;
+
+  // ---- soldados e carga (100 kg por soldado equipado) ----
+  let pesoTransporte = 0;
+  Object.keys(TRANSPORTE).forEach(k => { pesoTransporte += (state[k + "_qtd"] || 0) * (TRANSPORTE[k].pesoUnidade || 0); });
+  const pax = state["tropas_qtd"] || 0, paxMax = modelo.tropas || 0;
+
+  // ---- pesos e capacidade de carga ----
+  const pesoVazio = modelo.pesoBase + pesoEstrutura;
+  const fatorPot = modelo.hpRef > 0 ? Math.max(0.7, Math.min(1.3, Math.sqrt(hpTotal / modelo.hpRef))) : 1;
+  const fatorLoc = state.material ? state.material.cargaMult : 1;
+  const cargaMax = r1(modelo.cargaMax * fatorPot * fatorLoc);
+  const cargaTanques = state.sistemaCombustivel ? (state.sistemaCombustivel.cargaFracao || 0) * cargaMax : 0;
+  const cargaUsada = r1(pesoArmas + pesoTransporte + cargaTanques);
+  const pesoTotal = pesoVazio + pesoArmas + pesoTransporte;
+  const sobrecarga = cargaUsada > cargaMax || msgSlot !== "";
+
+  // ---- preço ----
+  const multiplicadorTec = 1 + (nivelTecnologico / 100) * 0.6;
+  const custoVeiculo = custo * multiplicadorTec * ger.custoMult * (exp ? 2 : 1);
+
+  // ---- confiabilidade de fábrica ----
+  // um navio é naturalmente mais complexo que um veículo: desconta-se o que é "normal" para o porte do tipo.
+  // Projeto mais simples que o padrão do tipo (ex.: um porta-aviões enxuto) rende mais confiável e fácil de operar.
+  const cxEf = Math.max(0, complexidade - (modelo.tolerancia || 0));
+  const sustentada = 6 + nivelTecnologico * 0.35;
+  const excesso = Math.max(0, cxEf - sustentada);
+  let confiabilidadeBase = nivelTecnologico - cxEf * 0.30
+    - excesso * (0.55 + (100 - nivelTecnologico) / 150) - ger.confPenal;
+  if (exp) confiabilidadeBase = confiabilidadeBase * 0.35 - 5;
+  const piso = exp ? 3 : 10;
+  confiabilidadeBase = Math.round(Math.max(piso, Math.min(nivelTecnologico, confiabilidadeBase)));
+  confiabilidadeBaseAtual = confiabilidadeBase;
+  confiabilidadeManual = Math.min(100, confiabilidadeBase + pontosInvestidos);
+  let custoConfiabilidade = 0;
+  for (let p = confiabilidadeBase + 1; p <= confiabilidadeManual; p++) custoConfiabilidade += custoPontoConfiabilidade(p, exp);
+
+  // ---- desempenho (0–100): potência/peso, optrônica, tecnologia, geração ----
+  const razao = hpTotal / Math.max(pesoTotal, 1);
+  const fatorTec = 0.3 + 0.7 * (nivelTecnologico / 100);
+  const optro = complexidadeAtual(Object.keys(SENSORES)) / Math.max(complexidadeMaxima(Object.keys(SENSORES)), 1) * 25;
+  const mobilidade = Math.min(35, (razao / modelo.refRazao) * 35);
+  // a confiabilidade também sustenta o desempenho: investir nela (barra) faz o navio render mais
+  const bonusConf = confiabilidadeManual * 0.30;
+  const penalComplex = Math.min(15, cxEf * 0.12) - Math.max(0, 12 - cxEf * 0.4); // bônus por projeto simples
+  let desempenho = mobilidade * 1.15 + optro + nivelTecnologico * 0.2 + bonusConf + (ger.desempenho + (exp ? 25 : 0)) * fatorTec - penalComplex;
+  desempenho = Math.max(0, Math.min(100, Math.round(desempenho)));
+
+  if (refsConfiab.slider){
+    refsConfiab.slider.min = confiabilidadeBase;
+    refsConfiab.slider.value = confiabilidadeManual;
+    refsConfiab.valBase.textContent = confiabilidadeBase + "%";
+    refsConfiab.readoutSlider.textContent = confiabilidadeManual + "%";
+    refsConfiab.valCusto.textContent = money(custoConfiabilidade);
+    refsConfiab.valDes.textContent = desempenho + " / 100";
+  }
+  const custoFinal = custoVeiculo + custoConfiabilidade;
+  document.getElementById("totalCusto").textContent = money(custoFinal);
+  document.getElementById("totalPeso").textContent = fmtKg(pesoTotal) + " t";
+  const elCarga = document.getElementById("totalCarga");
+  elCarga.textContent = fmtKg(cargaUsada) + " / " + fmtKg(cargaMax) + " t";
+  elCarga.classList.toggle("bad", sobrecarga);
+  document.getElementById("totalComplexidade").textContent = Math.round(complexidade);
+  document.getElementById("totalConfiabilidade").textContent = confiabilidadeManual + "%";
+  document.getElementById("totalDesempenho").textContent = desempenho;
+
+  const aviso = document.getElementById("avisoCarga");
+  const msgs = [];
+  if (cargaUsada > cargaMax) msgs.push("Sobrecarga: munição, mísseis, aeronaves, tropas, carga e provisões extras somam " + fmtKg(cargaUsada) + " t, mas esta unidade só suporta " + fmtKg(cargaMax) + " t (reduza " + fmtKg(cargaUsada - cargaMax) + " t). Tire munição, aeronaves ou carga, ou aumente a potência da propulsão.");
+  if (msgSlot) msgs.push("Capacidade do lançador excedida." + msgSlot);
+  if (msgs.length){ aviso.textContent = msgs.join(" "); aviso.style.display = "block"; } else aviso.style.display = "none";
+
+  ultimoResultado = {
+    custo: custoFinal, peso: pesoTotal, pesoVazio, pesoArmas, complexidade,
+    confiabilidade: confiabilidadeManual, confiabilidadeBase, desempenho, nivelTecnologico,
+    hpTotal, cargaMax, cargaUsada, sobrecarga, pax, paxMax,
+    geracao: ger, experimental: exp, custoConfiabilidade,
+  };
+}
+let ultimoResultado = {};
+
+function velocidadeRealista(){
+  const m = state.modelo, mot = state.motor;
+  const R = ultimoResultado, exp = R.experimental;
+  const sub = m.id === "SSN" || m.id === "SSK";
+  let fator = Math.sqrt((R.hpTotal / Math.max(R.peso, 1)) / m.refRazao);
+  fator = Math.max(0.5, Math.min(1.0, fator));
+  let kn = m.velTeto * mot.velMult * fator;
+  if (state.casco) kn *= state.casco.velMult || 1;
+  if (state.material) kn *= state.material.velMult || 1;
+  if (state.helice) kn *= state.helice.velMult || 1;
+  kn *= 0.9 + (nivelTecnologico / 100) * 0.10;
+  kn *= R.geracao ? R.geracao.velMult : 1;
+  ["assinaturaAcustica","assinaturaRadar","assinaturaIR"].forEach(k => { if (state[k]) kn *= (1 - (state[k].velPenal || 0)); });
+  if (exp) kn *= 1.12;
+  kn = Math.min(kn, m.velTeto * 1.25 * (exp ? 1.12 : 1));
+  kn = Math.round(Math.max(5, kn) * 10) / 10;
+  const superficie = sub ? Math.round(kn * 0.65 * 10) / 10 : kn;
+  const carga = R.cargaMax > 0 ? Math.min(1, R.cargaUsada / R.cargaMax) : 0;
+  let alcance = 0;
+  if (!mot.ilimitado || !sub){
+    alcance = m.alcance * (mot.alcMult || 1) * (state.sistemaCombustivel ? state.sistemaCombustivel.alcMult : 1) * (0.85 + (nivelTecnologico / 100) * 0.15) * (1 - 0.20 * carga);
+    alcance = Math.round(alcance / 100) * 100;
+  }
+  const ilimitado = !!mot.ilimitado;
+  let dias = m.autonomiaDias * (0.9 + (nivelTecnologico / 100) * 0.1) * (state.sistemaCombustivel && state.sistemaCombustivel.alcMult > 1 ? 1.2 : 1);
+  dias = Math.round(dias);
+  let trip = m.tripulacao;
+  if (state.monitoramento && /^Automática/.test(state.monitoramento.nome)) trip = Math.round(trip * 0.85);
+  const prof = sub && state.material ? state.material.prof : 0;
+  return { kn, kmh: Math.round(kn * 1.852), superficie, alcance, ilimitado, dias, trip, prof, sub };
+}
+
+function valorSelecao(key){
+  if (state[key] && state[key].nome) return state[key].nome;
+  return state[key + "_valor"] || "";
+}
+
+function itensPorCategoria(){
+  const cat = { arm: [], prot: [], sens: [], guerra: [], mob: [] };
+  const kg = fmtKg;
+  const grupos = [ESTRUTURA, PROTECAO, STEALTH, ARMAMENTO, SENSORES, GUERRA];
+  grupos.forEach(g => Object.keys(g).forEach(k => {
+    const f = g[k];
+    if (f.type === "quantidade"){
+      const q = state[k + "_qtd"] || 0;
+      if (q > 0){ const pu = pesoUnit(f); cat[f.cat].push(f.label.replace(" (unid.)", "").replace(" (tiros)","") + " × " + q.toLocaleString("pt-BR") + " — " + fmtPeso(pu) + " t cada (" + kg(pu * q) + " t)"); }
+    } else if (f.type === "select"){
+      const instalada = (f.miraDe || []).some(a => (state[a + "_qtd"] || 0) > 0);
+      if (instalada) cat[f.cat].push(f.label + ": " + state[k + "_valor"]);
+    } else if (!f.type && f.options){
+      const v = valorSelecao(k);
+      if (v && !SEM_VALOR.test(v)) cat[f.cat].push(v === "SIM" ? f.label : f.label + ": " + v);
+    }
+  }));
+  if (state.sistemaCombustivel && state.sistemaCombustivel.cargaFracao > 0) cat.mob.push("Energia extra — ocupa " + Math.round(state.sistemaCombustivel.cargaFracao * 100) + "% da carga útil");
+  return cat;
+}
+
+function capacidadesHTML(){
+  let h = "";
+  Object.keys(TRANSPORTE).forEach(k => { const q = state[k + "_qtd"] || 0; if (q > 0) h += '<div class="ficha-row"><b>' + escapeHTML(TRANSPORTE[k].label) + '</b><span>' + q.toLocaleString("pt-BR") + '</span></div>'; });
+  return h;
+}
+
+function listaHTML(items){ return items.length ? '<ul class="ficha-list">' + items.map(x => '<li>' + escapeHTML(x) + '</li>').join('') + '</ul>' : '<div class="ficha-empty">Nenhum equipamento instalado.</div>'; }
+
+function finalizarAeronave(){
+  recalc();
+  if (ultimoResultado.sobrecarga){
+    document.getElementById("avisoCarga").scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
+  const vel = velocidadeRealista();
+  const cats = itensPorCategoria();
+  const qtd = Number(state.quantidade_qtd) || 1;
+  const nome = state.nome_texto || "Unidade Sem Nome";
+  const R = ultimoResultado;
+  const kg = fmtKg;
+  const m = state.modelo;
+
+  const chavesProt = Object.keys(PROTECAO).concat(Object.keys(STEALTH));
+  const seguranca = Math.max(0, Math.min(100, Math.round((complexidadeAtual(chavesProt) / Math.max(complexidadeMaxima(chavesProt), 1)) * 55 + R.confiabilidade * 0.45)));
+  const chavesGuerra = Object.keys(GUERRA).concat(["protecaoAtiva"]);
+  const guerraEletronica = Math.min(100, Math.round((complexidadeAtual(chavesGuerra) / Math.max(complexidadeMaxima(chavesGuerra), 1)) * 100));
+
+  const score = R.desempenho * 0.35 + R.confiabilidade * 0.30 + seguranca * 0.20 + guerraEletronica * 0.15;
+  let classificacao = "Abaixo dos Padrões";
+  if (score >= 70) classificacao = "Unidade de Ponta";
+  else if (score >= 55) classificacao = "Unidade Boa";
+  else if (score >= 40) classificacao = "Unidade Mediana";
+
+  const imagem = imagemAeronaveData ? '<img class="ficha-image" src="' + imagemAeronaveData + '" alt="Unidade">' : '';
+  const toneladas = Math.round(R.peso).toLocaleString("pt-BR") + " t";
+  const alcanceTxt = vel.ilimitado ? "Ilimitado (nuclear)" : (vel.alcance === 0 ? "—" : kg(vel.alcance) + " milhas náuticas");
+  document.getElementById("fichaFinal").innerHTML = `
+    <div class="ficha-head"><h2>${escapeHTML(nome)}</h2><p>${escapeHTML(m.nome)} · Geração ${escapeHTML(R.geracao.nome)} · ${escapeHTML(state.doutrina_valor || "Genérico / Padrão")} · ${escapeHTML(state.variante_valor || "Nacional")}</p>
+      <div><span class="ficha-badge">${escapeHTML(classificacao.toUpperCase())}</span>${R.experimental ? '<span class="ficha-badge exp">EXPERIMENTAL</span>' : ''}</div></div>
+    ${imagem}
+    <div class="ficha-section"><h3>IDENTIFICAÇÃO</h3><div class="ficha-grid">
+      <div class="ficha-row"><b>Tipo</b><span>${escapeHTML(m.nome)}</span></div>
+      <div class="ficha-row"><b>Quantidade</b><span>${qtd.toLocaleString("pt-BR")}</span></div>
+      <div class="ficha-row"><b>Doutrina</b><span>${escapeHTML(state.doutrina_valor || "—")}</span></div>
+    </div></div>
+    <div class="ficha-stats">
+      <div class="ficha-stat"><strong>${vel.kn.toLocaleString("pt-BR")} nós</strong><small>${vel.sub ? "VELOC. SUBMERSO" : "VELOC. MÁXIMA"} (${vel.kmh} km/h)</small></div>
+      <div class="ficha-stat"><strong>${vel.sub ? vel.superficie.toLocaleString("pt-BR") + " nós" : vel.dias + " dias"}</strong><small>${vel.sub ? "VELOC. NA SUPERFÍCIE" : "AUTONOMIA DE PROVISÕES"}</small></div>
+      <div class="ficha-stat"><strong>${toneladas}</strong><small>DESLOCAMENTO</small></div>
+      <div class="ficha-stat"><strong>${R.confiabilidade}%</strong><small>CONFIABILIDADE</small></div>
+    </div>
+    <div class="ficha-section"><h3>DESEMPENHO E PROJETO</h3><div class="ficha-grid">
+      <div class="ficha-row"><b>Alcance</b><span>${alcanceTxt}</span></div>
+      <div class="ficha-row"><b>Tripulação</b><span>${vel.trip.toLocaleString("pt-BR")}</span></div>
+      <div class="ficha-row"><b>Autonomia de provisões</b><span>${vel.dias} dias</span></div>
+      <div class="ficha-row"><b>${vel.sub ? "Profundidade operacional" : "Material do casco"}</b><span>${vel.sub ? vel.prof + " m" : escapeHTML(state.material.nome)}</span></div>
+      <div class="ficha-row"><b>Propulsão</b><span>${escapeHTML(state.motor.nome)} · ${kg(R.hpTotal)} HP</span></div>
+      <div class="ficha-row"><b>Taxa de desempenho</b><span>${R.desempenho}/100</span></div>
+      <div class="ficha-row"><b>Nível de proteção</b><span>${seguranca}/100</span></div>
+      <div class="ficha-row"><b>Guerra eletrônica / defesas</b><span>${guerraEletronica}/100</span></div>
+      <div class="ficha-row"><b>Nível tecnológico</b><span>${nivelTecnologico}/100</span></div>
+      <div class="ficha-row"><b>Complexidade</b><span>${Math.round(R.complexidade)}</span></div>
+      <div class="ficha-row"><b>Deslocamento vazio</b><span>${kg(R.pesoVazio)} t</span></div>
+      <div class="ficha-row"><b>Carga útil máxima</b><span>${kg(R.cargaMax)} t</span></div>
+      <div class="ficha-row"><b>Carga instalada</b><span>${kg(R.cargaUsada)} t</span></div>
+${capacidadesHTML()}
+    </div></div>
+    <div class="ficha-section"><h3>ARMAMENTOS</h3>${listaHTML(cats.arm)}</div>
+    <div class="ficha-section"><h3>PROTEÇÃO</h3>${listaHTML(cats.prot)}</div>
+    <div class="ficha-section"><h3>CASCO E MOBILIDADE</h3>${listaHTML(cats.mob)}</div>
+    <div class="ficha-section"><h3>SENSORES E COMUNICAÇÕES</h3>${listaHTML(cats.sens)}</div>
+    <div class="ficha-section"><h3>GUERRA ELETRÔNICA</h3>${listaHTML(cats.guerra)}</div>
+    <div class="ficha-foot"><div><strong>${money(R.custo)}</strong><small>CUSTO / UNIDADE</small></div><div><strong>${money(R.custo * qtd)}</strong><small>CUSTO TOTAL</small></div><div><strong>${vel.ilimitado ? "Ilimitado" : (vel.alcance ? kg(vel.alcance) + " mn" : "—")}</strong><small>ALCANCE</small></div></div>`;
+  document.getElementById("fichaOverlay").classList.add("open");
+}
+
+function escapeHTML(v){
+  return String(v ?? "").replace(/[&<>'"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#39;",'"':"&quot;"}[c]));
+}
+
+let imagemAeronaveData = "";
+const inputImagem = document.getElementById("imagemAeronave");
+const previewImagem = document.getElementById("previewAeronave");
+if (inputImagem){
+  inputImagem.addEventListener("change", () => {
+    const file = inputImagem.files && inputImagem.files[0];
+    if (!file) { imagemAeronaveData = ""; previewImagem.style.display = "none"; return; }
+    const reader = new FileReader();
+    reader.onload = e => { imagemAeronaveData = e.target.result; previewImagem.src = imagemAeronaveData; previewImagem.style.display = "block"; };
+    reader.readAsDataURL(file);
+  });
+}
+document.getElementById("btnFinalizar").addEventListener("click", finalizarAeronave);
+document.getElementById("fecharFicha").addEventListener("click", () => document.getElementById("fichaOverlay").classList.remove("open"));
+document.getElementById("fichaOverlay").addEventListener("click", e => { if(e.target.id === "fichaOverlay") e.currentTarget.classList.remove("open"); });
+document.getElementById("baixarFicha").addEventListener("click", async () => {
+  const btn=document.getElementById("baixarFicha"); btn.disabled=true; btn.textContent="GERANDO...";
+  if(!window.html2canvas){
+    await new Promise((resolve,reject)=>{ const sc=document.createElement("script"); sc.src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"; sc.onload=resolve; sc.onerror=reject; document.head.appendChild(sc); });
+  }
+  const canvas=await window.html2canvas(document.getElementById("fichaFinal"),{scale:2,useCORS:true,backgroundColor:"#ffffff"});
+  const a=document.createElement("a"); a.download=((state.nome_texto||"navio").replace(/[^a-z0-9_-]+/gi,"_")+"_ficha.png"); a.href=canvas.toDataURL("image/png"); a.click();
+  btn.disabled=false; btn.textContent="BAIXAR FICHA PNG";
+});
+
+renderNivelTecnologico();
+renderGroup("grupo-geracao", GERACAO);
+renderGroup("grupo-experimental", EXPERIMENTAL);
+renderGroup("grupo-identificacao", IDENTIFICACAO);
+renderGroup("grupo-propulsao", PROPULSAO);
+renderMotorHP();
+renderGroup("grupo-estrutura", ESTRUTURA);
+renderGroup("grupo-protecao", PROTECAO);
+renderGroup("grupo-stealth", STEALTH);
+renderGroup("grupo-armamento", ARMAMENTO);
+renderGroup("grupo-sensores", SENSORES);
+renderGroup("grupo-guerra", GUERRA);
+renderGroup("grupo-transporte", TRANSPORTE);
+renderConfiabilidade();
+aplicarRestricoes();
+resetHP();
+recalc();
+</script>
+
+<script>
+/* ===== MODO INCORPORADO: usado pelo Painel de Países (?embed=1&tec=NN). Fora disso não faz nada. ===== */
+(function(){
+  var P=new URLSearchParams(location.search); if(!P.get('embed')) return;
+  var CAT="navio", MAP={"CV": "mr_pa", "CG": "mr_cr", "DD": "mr_dd", "FF": "mr_fg", "CORV": "mr_cv", "SSN": "mr_sn", "SSK": "mr_sc", "LPH": "mr_ph", "LHD": "mr_an", "TRANS": "mr_tr"};
+  var st=document.createElement('style');
+  st.textContent='.back-link{display:none!important}.frame{padding-top:20px!important}#baixarFicha{display:none!important}';
+  document.head.appendChild(st);
+  var tec=Math.max(10,Math.min(100,Number(P.get('tec'))||40));
+  var labs=document.querySelectorAll('label,span,div');
+  for(var i=0;i<labs.length;i++){
+    if(labs[i].children.length===0 && labs[i].textContent.trim()==='Nível Tecnológico'){
+      var row=labs[i].parentNode, rg=row.querySelector('input[type=range]');
+      if(rg){ rg.value=tec; rg.dispatchEvent(new Event('input')); rg.disabled=true; var n=document.createElement('div'); n.className='tag'; n.style.marginTop='6px'; n.textContent='Nível travado no nível tecnológico do seu país.'; row.appendChild(n); }
+      break;
+    }
+  }
+  function txt(e){return e?e.textContent.trim():'';}
+  function extrair(ov){
+    var f=ov.querySelector('#fichaFinal'), out={head:{nome:txt(f.querySelector('.ficha-head h2')),sub:txt(f.querySelector('.ficha-head p'))},stats:[],sections:[]};
+    f.querySelectorAll('.ficha-stat').forEach(function(s){out.stats.push([txt(s.querySelector('strong')),txt(s.querySelector('small'))]);});
+    f.querySelectorAll('.ficha-section').forEach(function(s){
+      var sec={t:txt(s.querySelector('h3')),rows:[],items:[]};
+      s.querySelectorAll('.ficha-row').forEach(function(r){sec.rows.push([txt(r.querySelector('b')),txt(r.querySelector('span'))]);});
+      s.querySelectorAll('li').forEach(function(l){sec.items.push(txt(l));});
+      if(!s.querySelector('li') && s.querySelector('.ficha-empty')) sec.items.push(txt(s.querySelector('.ficha-empty')));
+      out.sections.push(sec);
+    });
+    return out;
+  }
+  var btn=document.getElementById('btnFinalizar');
+  if(btn) btn.addEventListener('click',function(){
+    setTimeout(function(){
+      var ov=document.getElementById('fichaOverlay'); if(!ov||!ov.classList.contains('open')) return;
+      var bar=ov.querySelector('.ficha-actions'), b=document.getElementById('salvarProjeto');
+      if(!b){ b=document.createElement('button'); b.id='salvarProjeto'; b.className='primary'; bar.appendChild(b); }
+      b.disabled=false; b.textContent='SALVAR COMO PROJETO';
+      b.onclick=function(){
+        var nome=(state.nome_texto||'').trim();
+        if(!nome){ alert('Dê um nome ao projeto no campo "Nome" antes de finalizar.'); return; }
+        var m=state.modelo||{}, key=MAP[m.id||m.nome];
+        if(!key){ alert('Este modelo não pôde ser associado a um tipo do jogo.'); return; }
+        parent.postMessage({type:'projeto',cat:CAT,key:key,modelo:m.nome,nome:nome,custo:Math.round(ultimoResultado.custo),tec:nivelTecnologico,ficha:extrair(ov)},'*');
+        b.disabled=true; b.textContent='PROJETO SALVO ✔';
+      };
+    },0);
+  });
+})();
+</script>
+</body>
+</html>
